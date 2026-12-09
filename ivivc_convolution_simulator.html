@@ -1,0 +1,2563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IVIVC Studio — In Vitro–In Vivo Correlation & Convolution Simulator</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Plotly.js for Publication-Grade Interactive Charts -->
+  <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+  <!-- SheetJS for Excel (.xlsx/.xls) & CSV Import -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              900: '#312e81',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; background-color: #f8fafc; color: #0f172a; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    /* Custom subtle scrollbars for tables */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    .tab-btn.active {
+      color: #4f46e5;
+      border-bottom-color: #4f46e5;
+      background-color: #eef2ff;
+    }
+    .table-input {
+      width: 100%;
+      padding: 4px 8px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.825rem;
+      transition: all 0.15s;
+    }
+    .table-input:hover { border-color: #cbd5e1; background: #ffffff; }
+    .table-input:focus { outline: none; border-color: #6366f1; background: #ffffff; box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.15); }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Paste Data Modal -->
+  <div id="paste-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 border border-slate-200">
+      <div class="flex items-center justify-between mb-3">
+        <h3 id="paste-modal-title" class="text-lg font-semibold text-slate-900">Paste Tabular Data</h3>
+        <button onclick="closePasteModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <p id="paste-modal-desc" class="text-xs text-slate-500 mb-3">Paste tab-separated (Excel) or comma-separated (CSV) rows below. First column = Time, subsequent columns = values.</p>
+      <textarea id="paste-textarea" rows="8" class="w-full p-3 text-xs mono border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" placeholder="0&#9;0&#10;24&#9;12.73&#10;48&#9;22.24"></textarea>
+      <div class="flex justify-end gap-2 mt-4">
+        <button onclick="closePasteModal()" class="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">Cancel</button>
+        <button onclick="applyPastedData()" class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition">Import Rows</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Persistent Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between py-3 gap-3">
+        <!-- Brand -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-teal-500 flex items-center justify-center text-white shadow-sm shrink-0">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"/>
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-lg font-bold text-slate-900 tracking-tight">IVIVC Studio</h1>
+              <span class="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider bg-teal-50 text-teal-700 border border-teal-200 rounded-full">Convolution Engine</span>
+            </div>
+            <p class="text-xs text-slate-500">In Vitro–In Vivo Correlation & Pharmacokinetic Simulator</p>
+          </div>
+        </div>
+
+        <!-- Global Actions -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="loadCitalopramExample()" class="px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl transition flex items-center gap-1.5">
+            <svg class="w-4 h-4 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            Load Citalopram Example
+          </button>
+          <button onclick="runSimulation(true)" class="px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm rounded-xl transition flex items-center gap-1.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            Run IVIVC Simulation
+          </button>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex overflow-x-auto -mb-px gap-1" aria-label="Tabs">
+        <button onclick="switchTab('invitro')" id="tab-invitro" class="tab-btn active whitespace-nowrap px-4 py-2.5 text-sm font-medium border-b-2 border-transparent rounded-t-lg transition text-slate-600 hover:text-slate-900">
+          1. In Vitro Data
+        </button>
+        <button onclick="switchTab('invivo')" id="tab-invivo" class="tab-btn whitespace-nowrap px-4 py-2.5 text-sm font-medium border-b-2 border-transparent rounded-t-lg transition text-slate-600 hover:text-slate-900">
+          2. In Vivo IV Data
+        </button>
+        <button onclick="switchTab('graphs')" id="tab-graphs" class="tab-btn whitespace-nowrap px-4 py-2.5 text-sm font-medium border-b-2 border-transparent rounded-t-lg transition text-slate-600 hover:text-slate-900">
+          3. Graphs & PK Output
+        </button>
+        <button onclick="switchTab('expert')" id="tab-expert" class="tab-btn whitespace-nowrap px-4 py-2.5 text-sm font-medium border-b-2 border-transparent rounded-t-lg transition text-slate-600 hover:text-slate-900">
+          4. Expert IVIVC Opinion
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- ========================================================= -->
+    <!-- TAB 1: IN VITRO RELEASE DATA                              -->
+    <!-- ========================================================= -->
+    <section id="panel-invitro" class="space-y-6">
+      <!-- Formulation & Simulation Controls -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">Formulation & Simulation Parameters</h2>
+            <p class="text-xs text-slate-500">Configure drug identity, total dose, kinetic release model, and convolution time grid.</p>
+          </div>
+          <span class="text-xs font-medium px-2.5 py-1 bg-indigo-50 text-indigo-700 rounded-lg border border-indigo-100">Step 1 of 2</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Drug Name</label>
+            <input id="drug-name" type="text" value="Citalopram" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Formulation Name</label>
+            <input id="formulation-name" type="text" value="Long-Acting Implant (LAI)" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Total Formulation Dose</label>
+            <div class="flex">
+              <input id="total-dose" type="number" step="any" value="7.467" class="w-full px-3 py-2 text-sm mono border border-slate-300 rounded-l-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+              <select id="total-dose-unit" class="px-2.5 py-2 text-sm bg-slate-50 border border-l-0 border-slate-300 rounded-r-xl focus:ring-2 focus:ring-indigo-500">
+                <option value="mg" selected>mg</option>
+                <option value="ug">µg</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-medium text-slate-700">Release Kinetic Model <span class="text-[10px] font-semibold text-indigo-600">(40 Models)</span></label>
+              <button type="button" onclick="autoSelectBestReleaseModel()" class="text-[10px] font-semibold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2 py-0.5 rounded-md transition" title="Evaluate all 40 models and select the highest R² fit">Auto-Best Fit</button>
+            </div>
+            <select id="release-model" class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500">
+              <optgroup label="Zero-Order Models (4)">
+                <option value="zero_order">1. Zero-Order: k0·t</option>
+                <option value="zero_order_tlag">2. Zero-Order with Tlag: k0·(t - Tlag)</option>
+                <option value="zero_order_f0">3. Zero-Order with Burst (F0): F0 + k0·t</option>
+                <option value="zero_order_f0_tlag">4. Zero-Order with F0 &amp; Tlag</option>
+              </optgroup>
+              <optgroup label="First-Order &amp; Exponential Models (6)">
+                <option value="first_order" selected>5. First-Order: 100·(1 - e^(-αt)) [R default]</option>
+                <option value="first_order_tlag">6. First-Order with Tlag: 100·(1 - e^(-α(t - Tlag)))</option>
+                <option value="first_order_rmax">7. First-Order (Free Fmax): Fmax·(1 - e^(-αt))</option>
+                <option value="first_order_rmax_tlag">8. First-Order (Fmax &amp; Tlag)</option>
+                <option value="first_order_f0">9. First-Order with Burst (F0): F0 + (100-F0)·(1 - e^(-αt))</option>
+                <option value="biexponential_rel">10. Bi-Exponential (Dual-Phase) Release</option>
+              </optgroup>
+              <optgroup label="Higuchi &amp; Diffusion Models (6)">
+                <option value="higuchi">11. Higuchi: kH·√t</option>
+                <option value="higuchi_tlag">12. Higuchi with Tlag: kH·√(t - Tlag)</option>
+                <option value="higuchi_f0">13. Higuchi with Burst (F0): F0 + kH·√t</option>
+                <option value="baker_lonsdale">14. Baker-Lonsdale (Spherical Matrix)</option>
+                <option value="baker_lonsdale_tlag">15. Baker-Lonsdale with Tlag</option>
+                <option value="fickian_slab">16. Fickian Diffusion (Slab Approx.)</option>
+              </optgroup>
+              <optgroup label="Korsmeyer-Peppas &amp; Peppas-Sahlin Models (6)">
+                <option value="korsmeyer_peppas">17. Korsmeyer-Peppas: kKP·t^n</option>
+                <option value="korsmeyer_peppas_tlag">18. Korsmeyer-Peppas with Tlag: kKP·(t - Tlag)^n</option>
+                <option value="korsmeyer_peppas_f0">19. Korsmeyer-Peppas with Burst (F0)</option>
+                <option value="peppas_sahlin_1">20. Peppas-Sahlin 1: k1·t^m + k2·t^(2m)</option>
+                <option value="peppas_sahlin_1_tlag">21. Peppas-Sahlin 1 with Tlag</option>
+                <option value="peppas_sahlin_2">22. Peppas-Sahlin 2 (m=0.5): k1·√t + k2·t</option>
+              </optgroup>
+              <optgroup label="Erosion, Geometric &amp; Biphasic Models (6)">
+                <option value="hixson_crowell">23. Hixson-Crowell: 100·[1 - (1 - kHC·t)³]</option>
+                <option value="hixson_crowell_tlag">24. Hixson-Crowell with Tlag</option>
+                <option value="hopfenberg">25. Hopfenberg: 100·[1 - (1 - kHB·t)^n]</option>
+                <option value="hopfenberg_tlag">26. Hopfenberg with Tlag</option>
+                <option value="quadratic">27. Quadratic: 100·(k1·t² + k2·t)</option>
+                <option value="gallagher_corrigan">28. Gallagher-Corrigan (PLGA Biphasic)</option>
+              </optgroup>
+              <optgroup label="Weibull, Sigmoidal &amp; Empirical Models (10)">
+                <option value="weibull">29. Weibull (2-Param): 100·(1 - e^(-(t/τ)^β))</option>
+                <option value="weibull_tlag">30. Weibull with Tlag (3-Param)</option>
+                <option value="weibull_fmax">31. Weibull with Fmax (3-Param)</option>
+                <option value="weibull_4p">32. Weibull 4-Param (Fmax &amp; Tlag)</option>
+                <option value="logistic_1">33. Logistic 1 (Log-Time)</option>
+                <option value="logistic_2">34. Logistic 2 (Sigmoidal Fmax)</option>
+                <option value="gompertz">35. Gompertz (Log-Time)</option>
+                <option value="gompertz_fmax">36. Gompertz with Fmax</option>
+                <option value="probit">37. Probit (Normal CDF)</option>
+                <option value="hill">38. Hill / Michaelis-Menten: Fmax·t^n/(k^n + t^n)</option>
+              </optgroup>
+              <optgroup label="Power-Decay &amp; Model-Free (2)">
+                <option value="makoid_banakar">39. Makoid-Banakar: kMB·t^n·e^(-c·t)</option>
+                <option value="linear_interp">40. Model-Free Linear Interpolation</option>
+              </optgroup>
+            </select>
+          </div>
+        </div>
+
+        <!-- Simulation Time Grid -->
+        <div class="mt-4 pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Start Time (hours)</label>
+            <input id="sim-start" type="number" step="any" value="0" class="w-full px-3 py-2 text-sm mono border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">End Time (hours)</label>
+            <input id="sim-end" type="number" step="any" value="240" class="w-full px-3 py-2 text-sm mono border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Step Size dt (hours)</label>
+            <input id="sim-step" type="number" step="any" min="0.05" value="24" class="w-full px-3 py-2 text-sm mono border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="text-[11px] font-medium text-slate-500">Quick Step Presets:</span>
+            <div class="flex gap-2">
+              <button onclick="setStepPreset(1)" class="flex-1 px-2.5 py-2 text-xs font-medium bg-teal-50 text-teal-700 hover:bg-teal-100 border border-teal-200 rounded-xl transition">Fine (1 h)</button>
+              <button onclick="setStepPreset(24)" class="flex-1 px-2.5 py-2 text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200 rounded-xl transition">Coarse (24 h)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- In Vitro Data Table Card -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-4">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">In Vitro Dissolution / Release Data</h2>
+            <p class="text-xs text-slate-500">Upload Excel/CSV or edit cells directly. Replicates are automatically averaged (Mean ± SD).</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Upload -->
+            <label class="cursor-pointer px-3 py-2 text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+              Upload .xlsx / .csv
+              <input type="file" id="invitro-file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleInVitroUpload(event)" />
+            </label>
+            <button onclick="openPasteModal('invitro')" class="px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl transition">
+              Paste Data
+            </button>
+            <button onclick="addInVitroRow()" class="px-3 py-2 text-xs font-medium text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl transition">
+              + Add Row
+            </button>
+          </div>
+        </div>
+
+        <!-- Units & Replicates Bar -->
+        <div class="flex flex-wrap items-center gap-4 p-3 bg-slate-50 rounded-xl border border-slate-200/80 mb-4">
+          <div class="flex items-center gap-2">
+            <label class="text-xs font-medium text-slate-600">Replicates (n):</label>
+            <select id="invitro-replicates" onchange="changeReplicateCount()" class="px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500">
+              <option value="1" selected>n = 1</option>
+              <option value="2">n = 2</option>
+              <option value="3">n = 3</option>
+              <option value="4">n = 4</option>
+              <option value="5">n = 5</option>
+              <option value="6">n = 6</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-2">
+            <label class="text-xs font-medium text-slate-600">Time Unit:</label>
+            <select id="invitro-time-unit" onchange="renderInVitroTable()" class="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500">
+              <option value="min">Minutes (min)</option>
+              <option value="h" selected>Hours (h)</option>
+              <option value="d">Days (d)</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-2">
+            <label class="text-xs font-medium text-slate-600">Release Unit:</label>
+            <select id="invitro-rel-unit" onchange="renderInVitroTable()" class="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500">
+              <option value="pct" selected>% Cumulative</option>
+              <option value="frac">Fraction (0–1)</option>
+              <option value="mg">Mass Released (mg)</option>
+              <option value="ug">Mass Released (µg)</option>
+            </select>
+          </div>
+          <div class="ml-auto text-[11px] text-slate-500">
+            Internal engine converts automatically to <span class="font-semibold text-slate-700">hours</span> & <span class="font-semibold text-slate-700">% Cumulative</span>.
+          </div>
+        </div>
+
+        <!-- Editable Table -->
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="min-w-full divide-y divide-slate-200 text-left">
+            <thead id="invitro-thead" class="bg-slate-50 text-xs font-semibold text-slate-600 uppercase tracking-wider"></thead>
+            <tbody id="invitro-tbody" class="divide-y divide-slate-100 bg-white text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 2: IN VIVO IV PHARMACOKINETIC (UIR) DATA              -->
+    <!-- ========================================================= -->
+    <section id="panel-invivo" class="hidden space-y-6">
+      <!-- Source Selector & Literature Search -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">In Vivo IV Reference Data (Unit Impulse Response)</h2>
+            <p class="text-xs text-slate-500">Select a published drug from the curated literature database or enter your own custom IV data.</p>
+          </div>
+          <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+            <button id="btn-mode-lit" onclick="setInVivoMode('literature')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-indigo-700 shadow-xs transition">Literature Database</button>
+            <button id="btn-mode-custom" onclick="setInVivoMode('custom')" class="px-3 py-1.5 text-xs font-medium rounded-lg text-slate-600 hover:text-slate-900 transition">Custom In Vivo Data</button>
+          </div>
+        </div>
+
+        <!-- Literature Search Box -->
+        <div id="lit-search-container" class="mb-4">
+          <label class="block text-xs font-medium text-slate-700 mb-1">Search Literature Drug Database (10 Curated Drugs)</label>
+          <div class="relative">
+            <input id="drug-search-input" type="text" autocomplete="off" placeholder="Type a drug name (e.g., Citalopram, Doxorubicin, Risperidone, Metformin)..."
+              oninput="filterDrugDropdown()" onfocus="filterDrugDropdown()"
+              class="w-full pl-9 pr-4 py-2.5 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            <div id="drug-dropdown" class="hidden absolute z-20 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-60 overflow-y-auto"></div>
+          </div>
+          <!-- Literature Note -->
+          <div id="lit-note-box" class="mt-3 p-3 bg-indigo-50/70 border border-indigo-100 rounded-xl text-xs text-indigo-900 flex items-start gap-2">
+            <svg class="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+            <div>
+              <span class="font-semibold">Literature Reference:</span>
+              <span id="lit-note-text">Citalopram IV bolus reference profile (50 mg / 50,000 µg). All loaded values remain fully editable below.</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- IV Parameters & Model -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">IV Reference Dose</label>
+            <div class="flex">
+              <input id="iv-dose" type="number" step="any" value="50" onchange="renderInVivoTable()" class="w-full px-3 py-2 text-sm mono border border-slate-300 rounded-l-xl focus:ring-2 focus:ring-indigo-500" />
+              <select id="iv-dose-unit" onchange="renderInVivoTable()" class="px-2.5 py-2 text-sm bg-slate-50 border border-l-0 border-slate-300 rounded-r-xl">
+                <option value="mg" selected>mg</option>
+                <option value="ug">µg</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">IV Time Unit</label>
+            <select id="iv-time-unit" onchange="renderInVivoTable()" class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl">
+              <option value="min">Minutes (min)</option>
+              <option value="h" selected>Hours (h)</option>
+              <option value="d">Days (d)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Concentration Unit</label>
+            <select id="iv-conc-unit" onchange="renderInVivoTable()" class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl">
+              <option value="ng/mL" selected>ng/mL</option>
+              <option value="ug/mL">µg/mL</option>
+              <option value="mg/L">mg/L</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">IV UIR Model</label>
+            <select id="iv-model" class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl">
+              <option value="mono" selected>Mono-exponential: A·e^(-αt) [R default]</option>
+              <option value="bi">Bi-exponential: A·e^(-αt) + B·e^(-βt)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Editable IV Table -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 class="text-sm font-semibold text-slate-900">IV Concentration–Time Profile</h3>
+            <p class="text-xs text-slate-500">Dose-normalized unit impulse response <span class="mono">CIVunit = Conc(ng/mL) / IV_Dose(µg)</span> is computed automatically.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="cursor-pointer px-3 py-2 text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+              Upload .xlsx / .csv
+              <input type="file" id="invivo-file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleInVivoUpload(event)" />
+            </label>
+            <button onclick="openPasteModal('invivo')" class="px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl transition">Paste Data</button>
+            <button onclick="addInVivoRow()" class="px-3 py-2 text-xs font-medium text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl transition">+ Add Row</button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="min-w-full divide-y divide-slate-200 text-left">
+            <thead class="bg-slate-50 text-xs font-semibold text-slate-600 uppercase tracking-wider">
+              <tr>
+                <th class="px-4 py-2.5 w-12">#</th>
+                <th class="px-4 py-2.5">Time (<span id="th-iv-time-unit">h</span>)</th>
+                <th class="px-4 py-2.5">Concentration (<span id="th-iv-conc-unit">ng/mL</span>)</th>
+                <th class="px-4 py-2.5">Normalized CIVunit ((ng/mL)/µg)</th>
+                <th class="px-4 py-2.5 w-16 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="invivo-tbody" class="divide-y divide-slate-100 bg-white text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Optional Collapsible: Observed In Vivo CR Data (Level A Validation) -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <button onclick="toggleObsCRSection()" class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50 transition">
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="text-sm font-semibold text-slate-900">Observed In Vivo CR Data (Optional — for FDA Level A IVIVC Validation)</h3>
+              <span id="obs-cr-badge" class="px-2 py-0.5 text-[10px] font-semibold bg-slate-100 text-slate-600 rounded-full">0 points</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">Enter or upload observed controlled-release plasma concentrations to compute %PE (Cmax, AUC) and Level A correlation R².</p>
+          </div>
+          <svg id="obs-cr-chevron" class="w-5 h-5 text-slate-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+        </button>
+
+        <div id="obs-cr-body" class="hidden px-5 pb-5 border-t border-slate-100 pt-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <span class="text-xs text-slate-500">Units: Time in <strong class="text-slate-700">hours</strong>, Concentration in <strong class="text-slate-700">ng/mL</strong>.</span>
+            <div class="flex flex-wrap gap-2">
+              <label class="cursor-pointer px-3 py-1.5 text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition">
+                Upload .xlsx / .csv
+                <input type="file" id="obscr-file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleObsCRUpload(event)" />
+              </label>
+              <button onclick="openPasteModal('obscr')" class="px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-lg transition">Paste</button>
+              <button onclick="addObsCRRow()" class="px-3 py-1.5 text-xs font-medium text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition">+ Add Row</button>
+              <button onclick="clearObsCR()" class="px-3 py-1.5 text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition">Clear</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="min-w-full divide-y divide-slate-200 text-left">
+              <thead class="bg-slate-50 text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                <tr>
+                  <th class="px-4 py-2 w-12">#</th>
+                  <th class="px-4 py-2">Time (h)</th>
+                  <th class="px-4 py-2">Observed CR Conc (ng/mL)</th>
+                  <th class="px-4 py-2 w-16 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="obscr-tbody" class="divide-y divide-slate-100 bg-white text-sm"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 3: GRAPHS & PK OUTPUT                                 -->
+    <!-- ========================================================= -->
+    <section id="panel-graphs" class="hidden space-y-6">
+      <!-- Export & Plot Customization Bar -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
+          <div>
+            <label class="block text-[11px] font-medium text-slate-500 mb-1">Convolution Plot Title</label>
+            <input id="plot-title-input" type="text" oninput="updateConvolutionPlotTitles()" class="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-500 mb-1">Convolution Plot Subtitle</label>
+            <input id="plot-subtitle-input" type="text" oninput="updateConvolutionPlotTitles()" class="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button onclick="exportConvolutionCSV()" class="px-3.5 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-xl transition flex items-center gap-1.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            Convolution_Data.csv
+          </button>
+          <button onclick="exportSummaryCSV()" class="px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl transition">
+            Summary (.csv)
+          </button>
+          <button onclick="exportSummaryJSON()" class="px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl transition">
+            Summary (.json)
+          </button>
+        </div>
+      </div>
+
+      <!-- PK Summary KPI Grid -->
+      <div id="kpi-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Charts Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Chart 1: In Vitro Release -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <h3 class="text-sm font-semibold text-slate-900">1. In Vitro Release Profile</h3>
+              <p id="fit-release-eq" class="text-[11px] mono text-slate-500"></p>
+            </div>
+            <button onclick="downloadPlotPNG('plot-release', 'In_Vitro_Release_Profile')" class="px-2.5 py-1 text-[11px] font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition">HD PNG</button>
+          </div>
+          <div id="plot-release" class="w-full h-80"></div>
+        </div>
+
+        <!-- Chart 2: In Vivo IV UIR -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <h3 class="text-sm font-semibold text-slate-900">2. In Vivo IV Unit Impulse Response</h3>
+              <p id="fit-iv-eq" class="text-[11px] mono text-slate-500"></p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="btn-iv-log" onclick="toggleIVLogScale()" class="px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition">Semi-Log Y</button>
+              <button onclick="downloadPlotPNG('plot-iv', 'IV_Unit_Impulse_Response')" class="px-2.5 py-1 text-[11px] font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition">HD PNG</button>
+            </div>
+          </div>
+          <div id="plot-iv" class="w-full h-80"></div>
+        </div>
+
+        <!-- Chart 3: Predicted In Vivo Plasma Concentration (Full Width on Large) -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 lg:col-span-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div>
+              <h3 class="text-sm font-semibold text-slate-900">3. Predicted In Vivo Plasma Concentration (Convolution Output)</h3>
+              <p class="text-[11px] text-slate-500">Discrete linear convolution matching R <span class="mono">convolve(x, rev(y), type="open")[1:N]</span></p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button id="btn-toggle-iv-curve" onclick="toggleIVCurve()" class="px-2.5 py-1 text-[11px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition">Hide IV Bolus</button>
+              <button id="btn-conv-log" onclick="toggleConvLogScale()" class="px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition">Semi-Log Y</button>
+              <button onclick="downloadPlotPNG('plot-convolution', 'Convolution_Plot')" class="px-2.5 py-1 text-[11px] font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition">HD PNG (600 DPI eq.)</button>
+            </div>
+          </div>
+          <div id="plot-convolution" class="w-full h-96"></div>
+        </div>
+
+        <!-- Chart 4: Dedicated In Vitro–In Vivo Correlation (IVIVC) Plot -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <h3 id="ivivc-chart-title" class="text-sm font-semibold text-slate-900">4. In Vitro–In Vivo Correlation (Level A IVIVC)</h3>
+              <p id="ivivc-chart-eq" class="text-[11px] mono text-slate-500">Wagner-Nelson % Absorbed In Vivo vs % Released In Vitro</p>
+            </div>
+            <button onclick="downloadPlotPNG('plot-ivivc', 'IVIVC_Correlation_Plot')" class="px-2.5 py-1 text-[11px] font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition">HD PNG</button>
+          </div>
+          <div id="plot-ivivc" class="w-full h-80"></div>
+        </div>
+
+        <!-- Chart 5: Release Input Rate / Level A Validation -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <h3 id="chart4-title" class="text-sm font-semibold text-slate-900">5. Release Input Rate &amp; Cumulative Dose Delivered</h3>
+              <p id="chart4-subtitle" class="text-[11px] text-slate-500">Incremental drug input (DosedeltaCR) and cumulative mass delivered over the simulation grid.</p>
+            </div>
+            <button onclick="downloadPlotPNG('plot-secondary', 'IVIVC_Secondary_Plot')" class="px-2.5 py-1 text-[11px] font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition">HD PNG</button>
+          </div>
+          <div id="plot-secondary" class="w-full h-80"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 4: EXPERT IVIVC OPINION & PUBLICATION HELPER          -->
+    <!-- ========================================================= -->
+    <section id="panel-expert" class="hidden space-y-6">
+      <!-- Dynamic Warning Banner (e.g., dt > t1/2) -->
+      <div id="expert-warning-box" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start gap-3">
+        <svg class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+        <div id="expert-warning-text" class="text-xs text-amber-900 leading-relaxed"></div>
+      </div>
+
+      <!-- Structured Expert Evaluation Cards -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+          <div class="flex items-center gap-2 mb-3">
+            <span class="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-xs">01</span>
+            <h3 class="text-sm font-semibold text-slate-900">Release Kinetics & Fit Diagnostics</h3>
+          </div>
+          <div id="expert-kinetics" class="text-xs text-slate-600 space-y-2 leading-relaxed"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+          <div class="flex items-center gap-2 mb-3">
+            <span class="w-7 h-7 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center font-bold text-xs">02</span>
+            <h3 class="text-sm font-semibold text-slate-900">PK & Sustained-Release Evaluation</h3>
+          </div>
+          <div id="expert-pk" class="text-xs text-slate-600 space-y-2 leading-relaxed"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+          <div class="flex items-center gap-2 mb-3">
+            <span class="w-7 h-7 rounded-lg bg-violet-50 text-violet-600 flex items-center justify-center font-bold text-xs">03</span>
+            <h3 class="text-sm font-semibold text-slate-900">Regulatory Perspective (FDA 1997)</h3>
+          </div>
+          <div id="expert-regulatory" class="text-xs text-slate-600 space-y-2 leading-relaxed"></div>
+        </div>
+      </div>
+
+      <!-- Publication-Ready Manuscript Draft -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 class="text-base font-semibold text-slate-900">Ready-to-Use Manuscript Draft (Methods & Results)</h3>
+            <p class="text-xs text-slate-500">Auto-populated with your exact drug, dose, kinetic parameters, R², Cmax, Tmax, and AUC values.</p>
+          </div>
+          <button onclick="copyManuscriptText()" class="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition flex items-center gap-1.5 self-start">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
+            Copy for Publication
+          </button>
+        </div>
+        <div id="manuscript-draft" class="p-4 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 leading-relaxed space-y-3 select-all"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="border-t border-slate-200 bg-white mt-auto py-4">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
+      <span>IVIVC Studio — Open-Source Pharmacokinetic Convolution Simulator (GitHub Pages Ready)</span>
+      <span>Numerical Engine: Nelder-Mead NLS + Exact Discrete Linear Convolution</span>
+    </div>
+  </footer>
+
+  <!-- ========================================================= -->
+  <!-- SCIENTIFIC ENGINE & APPLICATION LOGIC                     -->
+  <!-- ========================================================= -->
+  <script>
+    /*************************************************************************
+     * 1. CURATED LITERATURE IV PHARMACOKINETIC DATABASE (10 DRUGS)
+     *************************************************************************/
+    const LITERATURE_DRUGS = [
+      {
+        name: "Citalopram",
+        ivDose: 50,
+        ivDoseUnit: "mg",
+        timeUnit: "h",
+        concUnit: "ng/mL",
+        note: "Citalopram IV bolus reference profile (50 mg / 50,000 µg). Matches the default RStudio convolution workflow.",
+        data: [
+          { t: 1.019, c: 85.004 },
+          { t: 1.263, c: 48.032 },
+          { t: 1.500, c: 43.115 },
+          { t: 1.981, c: 39.969 },
+          { t: 2.486, c: 39.772 },
+          { t: 3.004, c: 39.576 },
+          { t: 3.991, c: 39.576 }
+        ]
+      },
+      {
+        name: "Doxorubicin",
+        ivDose: 50,
+        ivDoseUnit: "mg",
+        timeUnit: "h",
+        concUnit: "ng/mL",
+        note: "Typical human IV bolus plasma profile of Doxorubicin (50 mg) showing rapid distribution and prolonged terminal elimination.",
+        data: [
+          { t: 0.25, c: 1250 },
+          { t: 0.5, c: 680 },
+          { t: 1, c: 320 },
+          { t: 2, c: 165 },
+          { t: 4, c: 95 },
+          { t: 8, c: 62 },
+          { t: 24, c: 31 },
+          { t: 48, c: 16 }
+        ]
+      },
+      {
+        name: "Paclitaxel",
+        ivDose: 100,
+        ivDoseUnit: "mg",
+        timeUnit: "h",
+        concUnit: "ng/mL",
+        note: "Representative IV plasma concentration-time profile of Paclitaxel (100 mg) with biphasic decline (t1/2 ~ 10–15 h).",
+        data: [
+          { t: 0.5, c: 2400 },
+          { t: 1, c: 1350 },
+          { t: 2, c: 690 },
+          { t: 4, c: 310 },
+          { t: 8, c: 145 },
+          { t: 12, c: 88 },
+          { t: 24, c: 34 },
+          { t: 36, c: 15 }
+        ]
+      },
+      {
+        name: "Risperidone",
+        ivDose: 1,
+        ivDoseUnit: "mg",
+        timeUnit: "h",
+        concUnit: "ng/mL",
+        note: "Representative IV reference profile for Risperidone (1 mg) in healthy volunteers (elimination t1/2 ~ 3–4 h).",
+        data: [
+          { t: 0.25, c: 18.5 },
+          { t: 0.5, c: 14.2 },
+          { t: 1, c: 11.4 },
+          { t: 2, c: 8.6 },
+          { t: 4, c: 5.5 },
+          { t: 8, c: 2.6 },
+          { t: 12, c: 1.2 },
+          { t: 24, c: 0.25 }
+        ]
+      },
+      {
+        name: "Bupivacaine",
+        ivDose: 50,
+        ivDoseUnit: "mg",
+        timeUnit: "h",
+        concUnit: "ng/mL",
+        note: "Representative IV plasma profile of Bupivacaine (50 mg) used for local anesthetic depot IVIVC modeling (t1/2 ~ 2.7–3.5 h).",
+        data: [
+          { t: 0.17, c: 1450 },
+          { t: 0.5, c: 890 },
+          { t: 1, c: 610 },
+          { t: 2, c: 420 },
+          { t: 4, c: 245 },
+          { t: 6, c: 150 },
+          { t: 8, c: 92 },
+          { t: 12, c: 38 }
+        ]
+      },
+      {
+        name: "Leuprolide",
+        ivDose: 1,
+        ivDoseUnit: "mg",
+        timeUnit: "h",
+        concUnit: "ng/mL",
+        note: "Representative IV bolus profile of Leuprolide acetate (1 mg) commonly used for PLGA microsphere IVIVC (t1/2 ~ 3 h).",
+        data: [
+          { t: 0.25, c: 68.0 },
+          { t: 0.5, c: 46.5 },
+          { t: 1, c: 29.0 },
+          { t: 2, c: 17.5 },
+          { t: 4, c: 9.8 },
+          { t: 6, c: 5.9 },
+          { t: 8, c: 3.6 },
+          { t: 12, c: 1.4 }
+        ]
+      },
+      {
+        name: "Naltrexone",
+        ivDose: 20,
+        ivDoseUnit: "mg",
+        timeUnit: "h",
+        concUnit: "ng/mL",
+        note: "Representative IV plasma profile of Naltrexone (20 mg) for long-acting injectable depot modeling (t1/2 ~ 4 h).",
+        data: [
+          { t: 0.25, c: 92.0 },
+          { t: 0.5, c: 64.0 },
+          { t: 1, c: 44.5 },
+          { t: 2, c: 31.0 },
+          { t: 4, c: 20.5 },
+          { t: 8, c: 10.2 },
+          { t: 12, c: 5.1 },
+          { t: 24, c: 0.9 }
+        ]
+      },
+      {
+        name: "Haloperidol",
+        ivDose: 5,
+        ivDoseUnit: "mg",
+        timeUnit: "h",
+        concUnit: "ng/mL",
+        note: "Representative IV bolus plasma profile of Haloperidol (5 mg) with prolonged elimination (t1/2 ~ 14–18 h).",
+        data: [
+          { t: 0.5, c: 28.0 },
+          { t: 1, c: 19.5 },
+          { t: 2, c: 13.8 },
+          { t: 4, c: 10.2 },
+          { t: 8, c: 7.9 },
+          { t: 12, c: 6.4 },
+          { t: 24, c: 3.9 },
+          { t: 48, c: 1.5 }
+        ]
+      },
+      {
+        name: "Metformin",
+        ivDose: 500,
+        ivDoseUnit: "mg",
+        timeUnit: "h",
+        concUnit: "ng/mL",
+        note: "Representative IV bolus plasma profile of Metformin (500 mg) for extended-release tablet IVIVC (t1/2 ~ 4–6 h).",
+        data: [
+          { t: 0.25, c: 14200 },
+          { t: 0.5, c: 9600 },
+          { t: 1, c: 6100 },
+          { t: 2, c: 3650 },
+          { t: 4, c: 1920 },
+          { t: 6, c: 1180 },
+          { t: 8, c: 760 },
+          { t: 12, c: 340 }
+        ]
+      },
+      {
+        name: "Ibuprofen",
+        ivDose: 400,
+        ivDoseUnit: "mg",
+        timeUnit: "h",
+        concUnit: "ng/mL",
+        note: "Representative IV plasma profile of Ibuprofen (400 mg) with short elimination half-life (t1/2 ~ 2 h).",
+        data: [
+          { t: 0.25, c: 48000 },
+          { t: 0.5, c: 37500 },
+          { t: 1, c: 28200 },
+          { t: 2, c: 19100 },
+          { t: 4, c: 9600 },
+          { t: 6, c: 4850 },
+          { t: 8, c: 2400 },
+          { t: 12, c: 610 }
+        ]
+      }
+    ];
+
+    /*************************************************************************
+     * 2. APPLICATION STATE
+     *************************************************************************/
+    const state = {
+      replicates: 1,
+      inVitroRows: [], // [{ t: 0, reps: [0] }, ...]
+      inVivoMode: 'literature',
+      inVivoRows: [],  // [{ t: 1.019, c: 85.004 }, ...]
+      obsCRRows: [],   // [{ t: 24, c: 12.5 }, ...]
+      pasteTarget: 'invitro',
+      ivLogScale: false,
+      convLogScale: false,
+      showIVCurve: true,
+      lastResults: null
+    };
+
+    /*************************************************************************
+     * 3. UI HELPERS (TOASTS, TABS, MODALS)
+     *************************************************************************/
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        info: 'bg-slate-900 text-white',
+        success: 'bg-teal-600 text-white',
+        warning: 'bg-amber-600 text-white',
+        error: 'bg-rose-600 text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `${colors[type] || colors.info} px-4 py-2.5 rounded-xl shadow-lg text-xs font-medium pointer-events-auto transition-all duration-300 opacity-0 translate-y-2`;
+      el.textContent = message;
+      container.appendChild(el);
+      requestAnimationFrame(() => el.classList.remove('opacity-0', 'translate-y-2'));
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function switchTab(tabName) {
+      ['invitro', 'invivo', 'graphs', 'expert'].forEach(t => {
+        document.getElementById(`panel-${t}`).classList.toggle('hidden', t !== tabName);
+        document.getElementById(`tab-${t}`).classList.toggle('active', t === tabName);
+      });
+      if (tabName === 'graphs' && state.lastResults) {
+        // Trigger Plotly resize so charts fill container cleanly
+        ['plot-release', 'plot-iv', 'plot-convolution', 'plot-ivivc', 'plot-secondary'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el && el.data) Plotly.Plots.resize(el);
+        });
+      }
+    }
+
+    function setStepPreset(val) {
+      document.getElementById('sim-step').value = val;
+      showToast(`Simulation step size set to ${val} h`, 'info');
+    }
+
+    function toggleObsCRSection() {
+      const body = document.getElementById('obs-cr-body');
+      const chev = document.getElementById('obs-cr-chevron');
+      body.classList.toggle('hidden');
+      chev.classList.toggle('rotate-180');
+    }
+
+    /*************************************************************************
+     * 4. IN VITRO DATA TABLE & FILE UPLOAD
+     *************************************************************************/
+    function changeReplicateCount() {
+      const n = parseInt(document.getElementById('invitro-replicates').value, 10);
+      state.replicates = n;
+      state.inVitroRows.forEach(row => {
+        while (row.reps.length < n) row.reps.push(row.reps[0] ?? 0);
+        if (row.reps.length > n) row.reps = row.reps.slice(0, n);
+      });
+      renderInVitroTable();
+    }
+
+    function computeRowStats(reps) {
+      const valid = reps.map(Number).filter(v => !isNaN(v));
+      if (valid.length === 0) return { mean: 0, sd: 0 };
+      const mean = valid.reduce((a, b) => a + b, 0) / valid.length;
+      if (valid.length === 1) return { mean, sd: 0 };
+      const variance = valid.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / (valid.length - 1);
+      return { mean, sd: Math.sqrt(variance) };
+    }
+
+    function renderInVitroTable() {
+      const n = state.replicates;
+      const tUnit = document.getElementById('invitro-time-unit').value;
+      const rUnit = document.getElementById('invitro-rel-unit').value;
+      const rLabel = rUnit === 'pct' ? '%' : rUnit === 'frac' ? 'Frac' : rUnit;
+
+      const thead = document.getElementById('invitro-thead');
+      let headHtml = `<tr><th class="px-3 py-2.5 w-10">#</th><th class="px-3 py-2.5">Time (${tUnit})</th>`;
+      for (let i = 0; i < n; i++) {
+        headHtml += `<th class="px-3 py-2.5">${n === 1 ? `Release (${rLabel})` : `Rep ${i + 1} (${rLabel})`}</th>`;
+      }
+      if (n > 1) {
+        headHtml += `<th class="px-3 py-2.5 bg-indigo-50/50 text-indigo-800">Mean</th><th class="px-3 py-2.5 bg-indigo-50/50 text-indigo-800">SD</th>`;
+      }
+      headHtml += `<th class="px-3 py-2.5 w-14 text-right">Del</th></tr>`;
+      thead.innerHTML = headHtml;
+
+      const tbody = document.getElementById('invitro-tbody');
+      tbody.innerHTML = state.inVitroRows.map((row, idx) => {
+        const stats = computeRowStats(row.reps);
+        let cells = `<td class="px-3 py-1.5 text-xs text-slate-400 mono">${idx + 1}</td>`;
+        cells += `<td class="px-2 py-1"><input type="number" step="any" class="table-input" value="${row.t}" onchange="updateInVitroCell(${idx}, 't', this.value)" /></td>`;
+        for (let r = 0; r < n; r++) {
+          const val = row.reps[r] !== undefined ? row.reps[r] : '';
+          cells += `<td class="px-2 py-1"><input type="number" step="any" class="table-input" value="${val}" onchange="updateInVitroCell(${idx}, ${r}, this.value)" /></td>`;
+        }
+        if (n > 1) {
+          cells += `<td class="px-3 py-1.5 text-xs mono font-semibold text-indigo-700 bg-indigo-50/30">${stats.mean.toFixed(2)}</td>`;
+          cells += `<td class="px-3 py-1.5 text-xs mono text-slate-500 bg-indigo-50/30">${stats.sd.toFixed(2)}</td>`;
+        }
+        cells += `<td class="px-3 py-1.5 text-right"><button onclick="deleteInVitroRow(${idx})" class="text-slate-400 hover:text-rose-600 p-1 rounded transition" title="Delete row">✕</button></td>`;
+        return `<tr class="hover:bg-slate-50/70">${cells}</tr>`;
+      }).join('');
+    }
+
+    function updateInVitroCell(rowIdx, col, val) {
+      const num = parseFloat(val);
+      if (col === 't') {
+        state.inVitroRows[rowIdx].t = isNaN(num) ? 0 : num;
+      } else {
+        state.inVitroRows[rowIdx].reps[col] = isNaN(num) ? 0 : num;
+        if (state.replicates > 1) renderInVitroTable();
+      }
+    }
+
+    function addInVitroRow() {
+      const lastT = state.inVitroRows.length ? state.inVitroRows[state.inVitroRows.length - 1].t : 0;
+      const newReps = Array(state.replicates).fill(0);
+      state.inVitroRows.push({ t: lastT + 24, reps: newReps });
+      renderInVitroTable();
+    }
+
+    function deleteInVitroRow(idx) {
+      if (state.inVitroRows.length <= 2) {
+        showToast('At least 2 data points are required.', 'warning');
+        return;
+      }
+      state.inVitroRows.splice(idx, 1);
+      renderInVitroTable();
+    }
+
+    function handleInVitroUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+          const sheet = wb.Sheets[wb.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+          const numericRows = rows.filter(r => r.length >= 2 && !isNaN(parseFloat(r[0])) && !isNaN(parseFloat(r[1])));
+          if (numericRows.length < 2) {
+            showToast('Could not find valid numeric columns (Time, Release).', 'error');
+            return;
+          }
+          const maxReps = Math.min(6, Math.max(1, numericRows[0].filter((v, i) => i > 0 && !isNaN(parseFloat(v))).length));
+          state.replicates = maxReps;
+          document.getElementById('invitro-replicates').value = maxReps;
+          state.inVitroRows = numericRows.map(r => ({
+            t: parseFloat(r[0]),
+            reps: Array.from({ length: maxReps }, (_, i) => {
+              const v = parseFloat(r[i + 1]);
+              return isNaN(v) ? 0 : v;
+            })
+          }));
+          renderInVitroTable();
+          showToast(`Loaded ${state.inVitroRows.length} in vitro rows (n=${maxReps}) from ${file.name}`, 'success');
+        } catch (err) {
+          showToast('Error reading file: ' + err.message, 'error');
+        }
+        event.target.value = '';
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    /*************************************************************************
+     * 5. IN VIVO IV DATA & LITERATURE SEARCH
+     *************************************************************************/
+    function setInVivoMode(mode) {
+      state.inVivoMode = mode;
+      const isLit = mode === 'literature';
+      document.getElementById('lit-search-container').classList.toggle('hidden', !isLit);
+      document.getElementById('btn-mode-lit').className = isLit
+        ? 'px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-indigo-700 shadow-xs transition'
+        : 'px-3 py-1.5 text-xs font-medium rounded-lg text-slate-600 hover:text-slate-900 transition';
+      document.getElementById('btn-mode-custom').className = !isLit
+        ? 'px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-indigo-700 shadow-xs transition'
+        : 'px-3 py-1.5 text-xs font-medium rounded-lg text-slate-600 hover:text-slate-900 transition';
+    }
+
+    function filterDrugDropdown() {
+      const q = document.getElementById('drug-search-input').value.trim().toLowerCase();
+      const dd = document.getElementById('drug-dropdown');
+      const matches = LITERATURE_DRUGS.filter(d => d.name.toLowerCase().includes(q));
+      if (matches.length === 0) {
+        dd.innerHTML = `<div class="px-4 py-3 text-xs text-slate-500">No matching drug in built-in database. Switch to "Custom In Vivo Data" to enter your own.</div>`;
+      } else {
+        dd.innerHTML = matches.map(d => `
+          <button type="button" onclick="selectLiteratureDrug('${d.name}')" class="w-full text-left px-4 py-2.5 hover:bg-indigo-50 flex items-center justify-between border-b border-slate-100 last:border-0 transition">
+            <div>
+              <div class="text-sm font-semibold text-slate-800">${d.name}</div>
+              <div class="text-[11px] text-slate-500">Ref IV Dose: ${d.ivDose} ${d.ivDoseUnit} • ${d.data.length} time points</div>
+            </div>
+            <span class="text-[10px] font-semibold px-2 py-0.5 bg-slate-100 text-slate-600 rounded-full">Load</span>
+          </button>
+        `).join('');
+      }
+      dd.classList.remove('hidden');
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#lit-search-container')) {
+        document.getElementById('drug-dropdown').classList.add('hidden');
+      }
+    });
+
+    function selectLiteratureDrug(drugName) {
+      const drug = LITERATURE_DRUGS.find(d => d.name === drugName);
+      if (!drug) return;
+      document.getElementById('drug-search-input').value = drug.name;
+      document.getElementById('drug-dropdown').classList.add('hidden');
+      document.getElementById('lit-note-text').textContent = drug.note;
+      document.getElementById('iv-dose').value = drug.ivDose;
+      document.getElementById('iv-dose-unit').value = drug.ivDoseUnit;
+      document.getElementById('iv-time-unit').value = drug.timeUnit;
+      document.getElementById('iv-conc-unit').value = drug.concUnit;
+      state.inVivoRows = drug.data.map(p => ({ t: p.t, c: p.c }));
+      renderInVivoTable();
+      showToast(`Loaded literature IV data for ${drug.name} (${drug.ivDose} ${drug.ivDoseUnit})`, 'success');
+    }
+
+    function getIVDoseUg() {
+      const dose = parseFloat(document.getElementById('iv-dose').value) || 1;
+      const unit = document.getElementById('iv-dose-unit').value;
+      return unit === 'mg' ? dose * 1000 : dose;
+    }
+
+    function concToNgMl(val, unit) {
+      if (unit === 'ug/mL' || unit === 'mg/L') return val * 1000;
+      return val; // ng/mL
+    }
+
+    function timeToHours(val, unit) {
+      if (unit === 'min') return val / 60;
+      if (unit === 'd') return val * 24;
+      return val;
+    }
+
+    function renderInVivoTable() {
+      const tUnit = document.getElementById('iv-time-unit').value;
+      const cUnit = document.getElementById('iv-conc-unit').value;
+      document.getElementById('th-iv-time-unit').textContent = tUnit;
+      document.getElementById('th-iv-conc-unit').textContent = cUnit;
+
+      const ivDoseUg = getIVDoseUg();
+      const tbody = document.getElementById('invivo-tbody');
+      tbody.innerHTML = state.inVivoRows.map((row, idx) => {
+        const cNgMl = concToNgMl(row.c, cUnit);
+        const civUnit = ivDoseUg > 0 ? (cNgMl / ivDoseUg) : 0;
+        return `
+          <tr class="hover:bg-slate-50/70">
+            <td class="px-4 py-1.5 text-xs text-slate-400 mono">${idx + 1}</td>
+            <td class="px-2 py-1"><input type="number" step="any" class="table-input" value="${row.t}" onchange="updateInVivoCell(${idx}, 't', this.value)" /></td>
+            <td class="px-2 py-1"><input type="number" step="any" class="table-input" value="${row.c}" onchange="updateInVivoCell(${idx}, 'c', this.value)" /></td>
+            <td class="px-4 py-1.5 text-xs mono text-indigo-700 font-medium">${civUnit.toExponential(4)}</td>
+            <td class="px-4 py-1.5 text-right"><button onclick="deleteInVivoRow(${idx})" class="text-slate-400 hover:text-rose-600 p-1 rounded transition">✕</button></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function updateInVivoCell(idx, field, val) {
+      const num = parseFloat(val);
+      state.inVivoRows[idx][field] = isNaN(num) ? 0 : num;
+      renderInVivoTable();
+    }
+
+    function addInVivoRow() {
+      const lastT = state.inVivoRows.length ? state.inVivoRows[state.inVivoRows.length - 1].t : 0;
+      state.inVivoRows.push({ t: +(lastT + 1).toFixed(2), c: 10 });
+      renderInVivoTable();
+    }
+
+    function deleteInVivoRow(idx) {
+      if (state.inVivoRows.length <= 2) {
+        showToast('At least 2 IV data points are required.', 'warning');
+        return;
+      }
+      state.inVivoRows.splice(idx, 1);
+      renderInVivoTable();
+    }
+
+    function handleInVivoUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+          const sheet = wb.Sheets[wb.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+          const numericRows = rows.filter(r => r.length >= 2 && !isNaN(parseFloat(r[0])) && !isNaN(parseFloat(r[1])));
+          if (numericRows.length < 2) {
+            showToast('Could not find valid numeric columns (Time, Concentration).', 'error');
+            return;
+          }
+          state.inVivoRows = numericRows.map(r => ({ t: parseFloat(r[0]), c: parseFloat(r[1]) }));
+          renderInVivoTable();
+          showToast(`Loaded ${state.inVivoRows.length} IV data points from ${file.name}`, 'success');
+        } catch (err) {
+          showToast('Error reading file: ' + err.message, 'error');
+        }
+        event.target.value = '';
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    /*************************************************************************
+     * 6. OPTIONAL OBSERVED CR DATA (LEVEL A VALIDATION)
+     *************************************************************************/
+    function renderObsCRTable() {
+      document.getElementById('obs-cr-badge').textContent = `${state.obsCRRows.length} points`;
+      const tbody = document.getElementById('obscr-tbody');
+      if (state.obsCRRows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-4 text-center text-xs text-slate-400">No observed CR data entered. Click "+ Add Row" or upload a file to enable FDA Level A validation.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = state.obsCRRows.map((row, idx) => `
+        <tr class="hover:bg-slate-50/70">
+          <td class="px-4 py-1.5 text-xs text-slate-400 mono">${idx + 1}</td>
+          <td class="px-2 py-1"><input type="number" step="any" class="table-input" value="${row.t}" onchange="state.obsCRRows[${idx}].t = parseFloat(this.value)||0" /></td>
+          <td class="px-2 py-1"><input type="number" step="any" class="table-input" value="${row.c}" onchange="state.obsCRRows[${idx}].c = parseFloat(this.value)||0" /></td>
+          <td class="px-4 py-1.5 text-right"><button onclick="state.obsCRRows.splice(${idx},1); renderObsCRTable();" class="text-slate-400 hover:text-rose-600 p-1">✕</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function addObsCRRow() {
+      const lastT = state.obsCRRows.length ? state.obsCRRows[state.obsCRRows.length - 1].t : 0;
+      state.obsCRRows.push({ t: lastT + 24, c: 0 });
+      renderObsCRTable();
+    }
+
+    function clearObsCR() {
+      state.obsCRRows = [];
+      renderObsCRTable();
+    }
+
+    function handleObsCRUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+          const sheet = wb.Sheets[wb.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+          const numericRows = rows.filter(r => r.length >= 2 && !isNaN(parseFloat(r[0])) && !isNaN(parseFloat(r[1])));
+          state.obsCRRows = numericRows.map(r => ({ t: parseFloat(r[0]), c: parseFloat(r[1]) }));
+          renderObsCRTable();
+          showToast(`Loaded ${state.obsCRRows.length} observed CR points.`, 'success');
+        } catch (err) {
+          showToast('Error reading file: ' + err.message, 'error');
+        }
+        event.target.value = '';
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    /*************************************************************************
+     * 7. PASTE MODAL LOGIC
+     *************************************************************************/
+    function openPasteModal(target) {
+      state.pasteTarget = target;
+      document.getElementById('paste-textarea').value = '';
+      document.getElementById('paste-modal').classList.remove('hidden');
+    }
+
+    function closePasteModal() {
+      document.getElementById('paste-modal').classList.add('hidden');
+    }
+
+    function applyPastedData() {
+      const text = document.getElementById('paste-textarea').value.trim();
+      if (!text) return closePasteModal();
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsed = [];
+      for (const line of lines) {
+        const parts = line.split(/[\t,;]+/).map(s => parseFloat(s.trim()));
+        if (parts.length >= 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+          parsed.push(parts);
+        }
+      }
+      if (parsed.length < 2) {
+        showToast('Please paste at least 2 valid numeric rows.', 'warning');
+        return;
+      }
+      if (state.pasteTarget === 'invitro') {
+        const maxReps = Math.min(6, Math.max(1, parsed[0].length - 1));
+        state.replicates = maxReps;
+        document.getElementById('invitro-replicates').value = maxReps;
+        state.inVitroRows = parsed.map(p => ({
+          t: p[0],
+          reps: Array.from({ length: maxReps }, (_, i) => isNaN(p[i + 1]) ? 0 : p[i + 1])
+        }));
+        renderInVitroTable();
+      } else if (state.pasteTarget === 'invivo') {
+        state.inVivoRows = parsed.map(p => ({ t: p[0], c: p[1] }));
+        renderInVivoTable();
+      } else {
+        state.obsCRRows = parsed.map(p => ({ t: p[0], c: p[1] }));
+        renderObsCRTable();
+      }
+      closePasteModal();
+      showToast(`Imported ${parsed.length} rows.`, 'success');
+    }
+
+    /*************************************************************************
+     * 8. MATHEMATICAL ENGINE: NELDER-MEAD NLS, MODELS & CONVOLUTION
+     *************************************************************************/
+    function nelderMead(fn, x0, maxIter = 1200, tol = 1e-10) {
+      const n = x0.length;
+      const simplex = [x0.slice()];
+      for (let i = 0; i < n; i++) {
+        const pt = x0.slice();
+        pt[i] = pt[i] !== 0 ? pt[i] * 1.15 : 0.01;
+        simplex.push(pt);
+      }
+      let fvals = simplex.map(fn);
+
+      for (let iter = 0; iter < maxIter; iter++) {
+        // Sort simplex by objective value
+        const order = fvals.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0]);
+        const sortedS = order.map(o => simplex[o[1]]);
+        const sortedF = order.map(o => o[0]);
+        for (let i = 0; i <= n; i++) { simplex[i] = sortedS[i]; fvals[i] = sortedF[i]; }
+
+        if (Math.abs(fvals[n] - fvals[0]) < tol) break;
+
+        // Centroid of best n points
+        const centroid = Array(n).fill(0);
+        for (let i = 0; i < n; i++) {
+          for (let j = 0; j < n; j++) centroid[j] += simplex[i][j] / n;
+        }
+
+        // Reflection
+        const xr = centroid.map((c, j) => c + (c - simplex[n][j]));
+        const fr = fn(xr);
+
+        if (fr < fvals[0]) {
+          // Expansion
+          const xe = centroid.map((c, j) => c + 2 * (xr[j] - c));
+          const fe = fn(xe);
+          if (fe < fr) { simplex[n] = xe; fvals[n] = fe; }
+          else { simplex[n] = xr; fvals[n] = fr; }
+        } else if (fr < fvals[n - 1]) {
+          simplex[n] = xr; fvals[n] = fr;
+        } else {
+          // Contraction
+          const xc = centroid.map((c, j) => c + 0.5 * (simplex[n][j] - c));
+          const fc = fn(xc);
+          if (fc < fvals[n]) {
+            simplex[n] = xc; fvals[n] = fc;
+          } else {
+            // Shrink
+            for (let i = 1; i <= n; i++) {
+              for (let j = 0; j < n; j++) {
+                simplex[i][j] = simplex[0][j] + 0.5 * (simplex[i][j] - simplex[0][j]);
+              }
+              fvals[i] = fn(simplex[i]);
+            }
+          }
+        }
+      }
+      return { params: simplex[0], sse: fvals[0] };
+    }
+
+    function computeR2(obs, pred) {
+      const mean = obs.reduce((a, b) => a + b, 0) / obs.length;
+      const sst = obs.reduce((a, b) => a + Math.pow(b - mean, 2), 0);
+      const sse = obs.reduce((a, b, i) => a + Math.pow(b - pred[i], 2), 0);
+      if (sst === 0) return 1;
+      return Math.max(0, 1 - sse / sst);
+    }
+
+    // Helper: Error function & Normal CDF for Probit model
+    function erfApprox(x) {
+      const sign = x >= 0 ? 1 : -1;
+      const ax = Math.abs(x);
+      const t = 1 / (1 + 0.3275911 * ax);
+      const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-ax * ax);
+      return sign * y;
+    }
+    function normCDF(z) {
+      return 0.5 * (1 + erfApprox(z / Math.SQRT2));
+    }
+
+    // Helper: Invert Baker-Lonsdale equation 1.5*(1 - (1-f)^(2/3)) - f = rhs
+    function solveBakerLonsdale(rhs) {
+      if (rhs <= 0) return 0;
+      if (rhs >= 0.5) return 100;
+      let lo = 0, hi = 1;
+      for (let i = 0; i < 20; i++) {
+        const mid = 0.5 * (lo + hi);
+        const val = 1.5 * (1 - Math.pow(1 - mid, 2 / 3)) - mid;
+        if (val < rhs) lo = mid;
+        else hi = mid;
+      }
+      return 50 * (lo + hi);
+    }
+
+    // List of all 40 release model IDs
+    const ALL_RELEASE_MODELS = [
+      'zero_order', 'zero_order_tlag', 'zero_order_f0', 'zero_order_f0_tlag',
+      'first_order', 'first_order_tlag', 'first_order_rmax', 'first_order_rmax_tlag', 'first_order_f0', 'biexponential_rel',
+      'higuchi', 'higuchi_tlag', 'higuchi_f0', 'baker_lonsdale', 'baker_lonsdale_tlag', 'fickian_slab',
+      'korsmeyer_peppas', 'korsmeyer_peppas_tlag', 'korsmeyer_peppas_f0', 'peppas_sahlin_1', 'peppas_sahlin_1_tlag', 'peppas_sahlin_2',
+      'hixson_crowell', 'hixson_crowell_tlag', 'hopfenberg', 'hopfenberg_tlag', 'quadratic', 'gallagher_corrigan',
+      'weibull', 'weibull_tlag', 'weibull_fmax', 'weibull_4p', 'logistic_1', 'logistic_2', 'gompertz', 'gompertz_fmax', 'probit', 'hill',
+      'makoid_banakar', 'linear_interp'
+    ];
+
+    function fitReleaseModel(tArr, rArr, modelType) {
+      const maxT = Math.max(...tArr, 10);
+      const maxR = Math.max(...rArr, 10);
+      const clamp100 = (v) => Math.max(0, Math.min(100, isNaN(v) ? 0 : v));
+
+      // Generic Nelder-Mead wrapper for 1–4 parameter release models
+      const fitNM = (evalFn, initParams, boundsFn, eqBuilder, iter = 1400) => {
+        const obj = (p) => {
+          if (boundsFn && !boundsFn(p)) return 1e18;
+          let sse = 0;
+          for (let i = 0; i < tArr.length; i++) {
+            const pred = evalFn(tArr[i], p);
+            if (!isFinite(pred)) return 1e18;
+            sse += Math.pow(rArr[i] - pred, 2);
+          }
+          return sse;
+        };
+        const res = nelderMead(obj, initParams, iter);
+        const bestP = res.params;
+        const predict = (t) => clamp100(evalFn(t, bestP));
+        const r2 = computeR2(rArr, tArr.map(predict));
+        return {
+          predict,
+          r2,
+          eqText: eqBuilder(bestP),
+          params: bestP,
+          t50: findTimeForRelease(predict, 50, maxT * 4),
+          t90: findTimeForRelease(predict, 90, maxT * 6)
+        };
+      };
+
+      // 40. Model-Free Linear Interpolation
+      if (modelType === 'linear_interp') {
+        const sorted = tArr.map((t, i) => ({ t, r: rArr[i] })).sort((a, b) => a.t - b.t);
+        const predict = (t) => {
+          if (t <= sorted[0].t) return sorted[0].r;
+          if (t >= sorted[sorted.length - 1].t) return sorted[sorted.length - 1].r;
+          for (let i = 0; i < sorted.length - 1; i++) {
+            if (t >= sorted[i].t && t <= sorted[i + 1].t) {
+              const frac = (t - sorted[i].t) / (sorted[i + 1].t - sorted[i].t);
+              return sorted[i].r + frac * (sorted[i + 1].r - sorted[i].r);
+            }
+          }
+          return sorted[sorted.length - 1].r;
+        };
+        return {
+          predict, r2: 1.0, eqText: 'Model-Free Piecewise Linear Interpolation', params: {},
+          t50: findTimeForRelease(predict, 50, maxT * 3), t90: findTimeForRelease(predict, 90, maxT * 5)
+        };
+      }
+
+      // --- CATEGORY A: ZERO-ORDER (1-4) ---
+      if (modelType === 'zero_order') {
+        return fitNM(
+          (t, [k0]) => Math.min(100, k0 * Math.max(0, t)),
+          [maxR / maxT],
+          ([k0]) => k0 > 0 && k0 < 1e4,
+          ([k0]) => `R(t) = ${k0.toFixed(4)} · t`
+        );
+      }
+      if (modelType === 'zero_order_tlag') {
+        return fitNM(
+          (t, [k0, tl]) => t <= tl ? 0 : Math.min(100, k0 * (t - tl)),
+          [maxR / maxT, 0],
+          ([k0, tl]) => k0 > 0 && k0 < 1e4 && tl >= -maxT * 0.2 && tl < maxT * 0.8,
+          ([k0, tl]) => `R(t) = ${k0.toFixed(4)} · (t - ${tl.toFixed(2)})`
+        );
+      }
+      if (modelType === 'zero_order_f0') {
+        return fitNM(
+          (t, [f0, k0]) => t <= 0 ? Math.max(0, f0) : Math.min(100, f0 + k0 * t),
+          [0, maxR / maxT],
+          ([f0, k0]) => f0 >= -20 && f0 <= 80 && k0 > 0 && k0 < 1e4,
+          ([f0, k0]) => `R(t) = ${f0.toFixed(2)} + ${k0.toFixed(4)} · t`
+        );
+      }
+      if (modelType === 'zero_order_f0_tlag') {
+        return fitNM(
+          (t, [f0, k0, tl]) => t <= tl ? Math.max(0, f0) : Math.min(100, f0 + k0 * (t - tl)),
+          [0, maxR / maxT, 0],
+          ([f0, k0, tl]) => f0 >= -20 && f0 <= 80 && k0 > 0 && tl >= 0 && tl < maxT * 0.8,
+          ([f0, k0, tl]) => `R(t) = ${f0.toFixed(2)} + ${k0.toFixed(4)} · (t - ${tl.toFixed(2)})`
+        );
+      }
+
+      // --- CATEGORY B: FIRST-ORDER & EXPONENTIAL (5-10) ---
+      if (modelType === 'first_order') {
+        return fitNM(
+          (t, [a]) => 100 * (1 - Math.exp(-a * Math.max(0, t))),
+          [0.01],
+          ([a]) => a > 1e-8 && a < 100,
+          ([a]) => `R(t) = 100 · (1 - exp(-${a.toFixed(5)} · t))`
+        );
+      }
+      if (modelType === 'first_order_tlag') {
+        return fitNM(
+          (t, [a, tl]) => t <= tl ? 0 : 100 * (1 - Math.exp(-a * (t - tl))),
+          [0.01, 0],
+          ([a, tl]) => a > 1e-8 && a < 100 && tl >= 0 && tl < maxT * 0.8,
+          ([a, tl]) => `R(t) = 100 · (1 - exp(-${a.toFixed(5)} · (t - ${tl.toFixed(2)})))`
+        );
+      }
+      if (modelType === 'first_order_rmax') {
+        return fitNM(
+          (t, [fm, a]) => fm * (1 - Math.exp(-a * Math.max(0, t))),
+          [100, 0.01],
+          ([fm, a]) => fm > 5 && fm <= 150 && a > 1e-8 && a < 100,
+          ([fm, a]) => `R(t) = ${fm.toFixed(2)} · (1 - exp(-${a.toFixed(5)} · t))`
+        );
+      }
+      if (modelType === 'first_order_rmax_tlag') {
+        return fitNM(
+          (t, [fm, a, tl]) => t <= tl ? 0 : fm * (1 - Math.exp(-a * (t - tl))),
+          [100, 0.01, 0],
+          ([fm, a, tl]) => fm > 5 && fm <= 150 && a > 1e-8 && a < 100 && tl >= 0 && tl < maxT * 0.8,
+          ([fm, a, tl]) => `R(t) = ${fm.toFixed(2)} · (1 - exp(-${a.toFixed(5)} · (t - ${tl.toFixed(2)})))`
+        );
+      }
+      if (modelType === 'first_order_f0') {
+        return fitNM(
+          (t, [f0, a]) => f0 + (100 - f0) * (1 - Math.exp(-a * Math.max(0, t))),
+          [2, 0.01],
+          ([f0, a]) => f0 >= -10 && f0 <= 80 && a > 1e-8 && a < 100,
+          ([f0, a]) => `R(t) = ${f0.toFixed(2)} + ${(100 - f0).toFixed(2)}·(1 - exp(-${a.toFixed(5)}·t))`
+        );
+      }
+      if (modelType === 'biexponential_rel') {
+        return fitNM(
+          (t, [A, k1, k2]) => A * (1 - Math.exp(-k1 * Math.max(0, t))) + (100 - A) * (1 - Math.exp(-k2 * Math.max(0, t))),
+          [40, 0.05, 0.005],
+          ([A, k1, k2]) => A >= 0 && A <= 100 && k1 > 1e-7 && k2 > 1e-7 && k1 < 100 && k2 < 100,
+          ([A, k1, k2]) => `R(t) = ${A.toFixed(1)}·(1-e^(-${k1.toFixed(4)}t)) + ${(100 - A).toFixed(1)}·(1-e^(-${k2.toFixed(4)}t))`,
+          2000
+        );
+      }
+
+      // --- CATEGORY C: HIGUCHI & DIFFUSION (11-16) ---
+      if (modelType === 'higuchi') {
+        const num = tArr.reduce((s, t, i) => s + Math.sqrt(Math.max(0, t)) * rArr[i], 0);
+        const den = tArr.reduce((s, t) => s + Math.max(0, t), 0);
+        const kH = den > 0 ? num / den : 1;
+        const predict = (t) => clamp100(kH * Math.sqrt(Math.max(0, t)));
+        return {
+          predict, r2: computeR2(rArr, tArr.map(predict)),
+          eqText: `R(t) = ${kH.toFixed(4)} · √t`, params: { kH },
+          t50: Math.pow(50 / kH, 2), t90: Math.pow(90 / kH, 2)
+        };
+      }
+      if (modelType === 'higuchi_tlag') {
+        return fitNM(
+          (t, [kH, tl]) => t <= tl ? 0 : Math.min(100, kH * Math.sqrt(t - tl)),
+          [maxR / Math.sqrt(maxT), 0],
+          ([kH, tl]) => kH > 0 && tl >= 0 && tl < maxT * 0.8,
+          ([kH, tl]) => `R(t) = ${kH.toFixed(4)} · √(t - ${tl.toFixed(2)})`
+        );
+      }
+      if (modelType === 'higuchi_f0') {
+        return fitNM(
+          (t, [f0, kH]) => Math.min(100, f0 + kH * Math.sqrt(Math.max(0, t))),
+          [0, maxR / Math.sqrt(maxT)],
+          ([f0, kH]) => f0 >= -20 && f0 <= 80 && kH > 0,
+          ([f0, kH]) => `R(t) = ${f0.toFixed(2)} + ${kH.toFixed(4)} · √t`
+        );
+      }
+      if (modelType === 'baker_lonsdale') {
+        return fitNM(
+          (t, [kBL]) => solveBakerLonsdale(kBL * Math.max(0, t)),
+          [0.2 / maxT],
+          ([kBL]) => kBL > 1e-8 && kBL < 100,
+          ([kBL]) => `3/2·[1-(1-F/100)^(2/3)] - F/100 = ${kBL.toExponential(3)} · t`
+        );
+      }
+      if (modelType === 'baker_lonsdale_tlag') {
+        return fitNM(
+          (t, [kBL, tl]) => t <= tl ? 0 : solveBakerLonsdale(kBL * (t - tl)),
+          [0.2 / maxT, 0],
+          ([kBL, tl]) => kBL > 1e-8 && kBL < 100 && tl >= 0 && tl < maxT * 0.8,
+          ([kBL, tl]) => `Baker-Lonsdale: kBL = ${kBL.toExponential(3)}, Tlag = ${tl.toFixed(2)} h`
+        );
+      }
+      if (modelType === 'fickian_slab') {
+        return fitNM(
+          (t, [k]) => t <= 0 ? 0 : 100 * (1 - (8 / (Math.PI * Math.PI)) * Math.exp(-k * t)),
+          [1 / maxT],
+          ([k]) => k > 1e-8 && k < 100,
+          ([k]) => `R(t) = 100 · (1 - (8/π²) · exp(-${k.toFixed(5)} · t))`
+        );
+      }
+
+      // --- CATEGORY D: KORSMEYER-PEPPAS & PEPPAS-SAHLIN (17-22) ---
+      if (modelType === 'korsmeyer_peppas') {
+        return fitNM(
+          (t, [k, n]) => t <= 0 ? 0 : Math.min(100, k * Math.pow(t, n)),
+          [maxR / Math.pow(maxT, 0.7), 0.7],
+          ([k, n]) => k > 0 && n > 0.05 && n < 5,
+          ([k, n]) => `R(t) = ${k.toFixed(4)} · t^${n.toFixed(3)}`
+        );
+      }
+      if (modelType === 'korsmeyer_peppas_tlag') {
+        return fitNM(
+          (t, [k, n, tl]) => t <= tl ? 0 : Math.min(100, k * Math.pow(t - tl, n)),
+          [maxR / Math.pow(maxT, 0.7), 0.7, 0],
+          ([k, n, tl]) => k > 0 && n > 0.05 && n < 5 && tl >= 0 && tl < maxT * 0.8,
+          ([k, n, tl]) => `R(t) = ${k.toFixed(4)} · (t - ${tl.toFixed(2)})^${n.toFixed(3)}`
+        );
+      }
+      if (modelType === 'korsmeyer_peppas_f0') {
+        return fitNM(
+          (t, [f0, k, n]) => t <= 0 ? Math.max(0, f0) : Math.min(100, f0 + k * Math.pow(t, n)),
+          [0, maxR / Math.pow(maxT, 0.7), 0.7],
+          ([f0, k, n]) => f0 >= -15 && f0 <= 60 && k > 0 && n > 0.05 && n < 5,
+          ([f0, k, n]) => `R(t) = ${f0.toFixed(2)} + ${k.toFixed(4)} · t^${n.toFixed(3)}`
+        );
+      }
+      if (modelType === 'peppas_sahlin_1') {
+        return fitNM(
+          (t, [k1, k2, m]) => t <= 0 ? 0 : Math.min(100, k1 * Math.pow(t, m) + k2 * Math.pow(t, 2 * m)),
+          [maxR / (2 * Math.pow(maxT, 0.45)), maxR / (2 * Math.pow(maxT, 0.9)), 0.45],
+          ([k1, k2, m]) => m > 0.1 && m < 1.5 && k1 >= -100 && k2 >= -100,
+          ([k1, k2, m]) => `R(t) = ${k1.toFixed(4)}·t^${m.toFixed(3)} + ${k2.toFixed(4)}·t^${(2 * m).toFixed(3)}`
+        );
+      }
+      if (modelType === 'peppas_sahlin_1_tlag') {
+        return fitNM(
+          (t, [k1, k2, m, tl]) => t <= tl ? 0 : Math.min(100, k1 * Math.pow(t - tl, m) + k2 * Math.pow(t - tl, 2 * m)),
+          [maxR / (2 * Math.pow(maxT, 0.45)), maxR / (2 * Math.pow(maxT, 0.9)), 0.45, 0],
+          ([k1, k2, m, tl]) => m > 0.1 && m < 1.5 && tl >= 0 && tl < maxT * 0.8,
+          ([k1, k2, m, tl]) => `Peppas-Sahlin (m=${m.toFixed(2)}, Tlag=${tl.toFixed(2)}): k1=${k1.toFixed(3)}, k2=${k2.toFixed(3)}`,
+          2000
+        );
+      }
+      if (modelType === 'peppas_sahlin_2') {
+        return fitNM(
+          (t, [k1, k2]) => t <= 0 ? 0 : Math.min(100, k1 * Math.sqrt(t) + k2 * t),
+          [maxR / (2 * Math.sqrt(maxT)), maxR / (2 * maxT)],
+          ([k1, k2]) => Math.abs(k1) < 1e4 && Math.abs(k2) < 1e4,
+          ([k1, k2]) => `R(t) = ${k1.toFixed(4)} · √t + ${k2.toFixed(4)} · t`
+        );
+      }
+
+      // --- CATEGORY E: EROSION, GEOMETRIC & BIPHASIC (23-28) ---
+      if (modelType === 'hixson_crowell') {
+        return fitNM(
+          (t, [kHC]) => {
+            const base = Math.max(0, 1 - kHC * Math.max(0, t));
+            return 100 * (1 - base * base * base);
+          },
+          [0.4 / maxT],
+          ([kHC]) => kHC > 1e-8 && kHC < 100,
+          ([kHC]) => `R(t) = 100 · [1 - (1 - ${kHC.toFixed(5)} · t)³]`
+        );
+      }
+      if (modelType === 'hixson_crowell_tlag') {
+        return fitNM(
+          (t, [kHC, tl]) => {
+            if (t <= tl) return 0;
+            const base = Math.max(0, 1 - kHC * (t - tl));
+            return 100 * (1 - base * base * base);
+          },
+          [0.4 / maxT, 0],
+          ([kHC, tl]) => kHC > 1e-8 && kHC < 100 && tl >= 0 && tl < maxT * 0.8,
+          ([kHC, tl]) => `R(t) = 100 · [1 - (1 - ${kHC.toFixed(5)}·(t - ${tl.toFixed(2)}))³]`
+        );
+      }
+      if (modelType === 'hopfenberg') {
+        return fitNM(
+          (t, [kHB, n]) => {
+            const base = Math.max(0, 1 - kHB * Math.max(0, t));
+            return 100 * (1 - Math.pow(base, n));
+          },
+          [0.4 / maxT, 2.0],
+          ([kHB, n]) => kHB > 1e-8 && kHB < 100 && n > 0.1 && n <= 10,
+          ([kHB, n]) => `R(t) = 100 · [1 - (1 - ${kHB.toFixed(5)} · t)^${n.toFixed(3)}]`
+        );
+      }
+      if (modelType === 'hopfenberg_tlag') {
+        return fitNM(
+          (t, [kHB, n, tl]) => {
+            if (t <= tl) return 0;
+            const base = Math.max(0, 1 - kHB * (t - tl));
+            return 100 * (1 - Math.pow(base, n));
+          },
+          [0.4 / maxT, 2.0, 0],
+          ([kHB, n, tl]) => kHB > 1e-8 && kHB < 100 && n > 0.1 && n <= 10 && tl >= 0 && tl < maxT * 0.8,
+          ([kHB, n, tl]) => `R(t) = 100·[1 - (1 - ${kHB.toFixed(5)}·(t - ${tl.toFixed(2)}))^${n.toFixed(2)}]`
+        );
+      }
+      if (modelType === 'quadratic') {
+        return fitNM(
+          (t, [k1, k2]) => Math.min(100, 100 * (k1 * t * t + k2 * t)),
+          [-0.00001, (maxR / 100) / maxT],
+          ([k1, k2]) => Math.abs(k1) < 10 && Math.abs(k2) < 100,
+          ([k1, k2]) => `R(t) = 100 · (${k1.toExponential(2)}·t² + ${k2.toExponential(2)}·t)`
+        );
+      }
+      if (modelType === 'gallagher_corrigan') {
+        return fitNM(
+          (t, [fb, k1, k2, t2m]) => {
+            const tt = Math.max(0, t);
+            const p1 = fb * (1 - Math.exp(-k1 * tt));
+            const ex = Math.exp(Math.min(50, Math.max(-50, k2 * (tt - t2m))));
+            const p2 = (100 - fb) * (ex / (1 + ex));
+            return p1 + p2;
+          },
+          [30, 0.02, 0.05, maxT * 0.5],
+          ([fb, k1, k2, t2m]) => fb >= 0 && fb <= 100 && k1 > 1e-6 && k2 > 1e-6 && t2m > 0 && t2m < maxT * 2,
+          ([fb, k1, k2, t2m]) => `Gallagher-Corrigan: FB=${fb.toFixed(1)}%, k1=${k1.toFixed(4)}, k2=${k2.toFixed(4)}, t2m=${t2m.toFixed(1)}h`,
+          2200
+        );
+      }
+
+      // --- CATEGORY F: WEIBULL, SIGMOIDAL & EMPIRICAL (29-38) ---
+      if (modelType === 'weibull') {
+        return fitNM(
+          (t, [tau, beta]) => t <= 0 ? 0 : 100 * (1 - Math.exp(-Math.pow(t / tau, beta))),
+          [maxT * 0.6, 1.0],
+          ([tau, beta]) => tau > 1e-4 && beta > 0.05 && beta < 15,
+          ([tau, beta]) => `R(t) = 100 · (1 - exp(-(t / ${tau.toFixed(2)})^${beta.toFixed(3)}))`
+        );
+      }
+      if (modelType === 'weibull_tlag') {
+        return fitNM(
+          (t, [tau, beta, tl]) => t <= tl ? 0 : 100 * (1 - Math.exp(-Math.pow((t - tl) / tau, beta))),
+          [maxT * 0.6, 1.0, 0],
+          ([tau, beta, tl]) => tau > 1e-4 && beta > 0.05 && beta < 15 && tl >= 0 && tl < maxT * 0.8,
+          ([tau, beta, tl]) => `R(t) = 100 · (1 - exp(-((t - ${tl.toFixed(2)})/${tau.toFixed(2)})^${beta.toFixed(3)}))`
+        );
+      }
+      if (modelType === 'weibull_fmax') {
+        return fitNM(
+          (t, [fm, tau, beta]) => t <= 0 ? 0 : fm * (1 - Math.exp(-Math.pow(t / tau, beta))),
+          [100, maxT * 0.6, 1.0],
+          ([fm, tau, beta]) => fm > 5 && fm <= 150 && tau > 1e-4 && beta > 0.05 && beta < 15,
+          ([fm, tau, beta]) => `R(t) = ${fm.toFixed(1)} · (1 - exp(-(t / ${tau.toFixed(2)})^${beta.toFixed(3)}))`
+        );
+      }
+      if (modelType === 'weibull_4p') {
+        return fitNM(
+          (t, [fm, tau, beta, tl]) => t <= tl ? 0 : fm * (1 - Math.exp(-Math.pow((t - tl) / tau, beta))),
+          [100, maxT * 0.6, 1.0, 0],
+          ([fm, tau, beta, tl]) => fm > 5 && fm <= 150 && tau > 1e-4 && beta > 0.05 && beta < 15 && tl >= 0 && tl < maxT * 0.8,
+          ([fm, tau, beta, tl]) => `Weibull 4P: Fmax=${fm.toFixed(1)}%, τ=${tau.toFixed(2)}, β=${beta.toFixed(3)}, Tlag=${tl.toFixed(2)}`,
+          2000
+        );
+      }
+      if (modelType === 'logistic_1') {
+        return fitNM(
+          (t, [a, b]) => {
+            if (t <= 0) return 0;
+            const z = Math.min(50, Math.max(-50, a + b * Math.log(t)));
+            return 100 * Math.exp(z) / (1 + Math.exp(z));
+          },
+          [-Math.log(maxT * 0.5), 1.2],
+          ([a, b]) => b > 0.05 && b < 20 && Math.abs(a) < 50,
+          ([a, b]) => `R(t) = 100 · exp(${a.toFixed(3)} + ${b.toFixed(3)}·ln(t)) / [1 + exp(...)]`
+        );
+      }
+      if (modelType === 'logistic_2') {
+        return fitNM(
+          (t, [fm, k, t50]) => fm / (1 + Math.exp(-k * (t - t50))),
+          [100, 4 / maxT, maxT * 0.5],
+          ([fm, k, t50]) => fm > 5 && fm <= 150 && k > 1e-5 && k < 100 && t50 > -maxT && t50 < maxT * 3,
+          ([fm, k, t50]) => `R(t) = ${fm.toFixed(1)} / (1 + exp(-${k.toFixed(4)}·(t - ${t50.toFixed(1)})))`
+        );
+      }
+      if (modelType === 'gompertz') {
+        return fitNM(
+          (t, [a, b]) => t <= 0 ? 0 : 100 * Math.exp(-a * Math.exp(-b * Math.log(t))),
+          [Math.pow(maxT * 0.5, 0.8), 0.8],
+          ([a, b]) => a > 1e-4 && b > 0.05 && b < 10,
+          ([a, b]) => `R(t) = 100 · exp(-${a.toFixed(2)} · exp(-${b.toFixed(3)} · ln(t)))`
+        );
+      }
+      if (modelType === 'gompertz_fmax') {
+        return fitNM(
+          (t, [fm, a, b]) => fm * Math.exp(-a * Math.exp(-b * Math.max(0, t))),
+          [100, 3.0, 2 / maxT],
+          ([fm, a, b]) => fm > 5 && fm <= 150 && a > 0.01 && a < 100 && b > 1e-6 && b < 50,
+          ([fm, a, b]) => `R(t) = ${fm.toFixed(1)} · exp(-${a.toFixed(3)} · exp(-${b.toFixed(4)} · t))`
+        );
+      }
+      if (modelType === 'probit') {
+        return fitNM(
+          (t, [a, b]) => t <= 0 ? 0 : 100 * normCDF(a + b * Math.log(t)),
+          [-Math.log(maxT * 0.5), 1.0],
+          ([a, b]) => b > 0.05 && b < 20 && Math.abs(a) < 50,
+          ([a, b]) => `R(t) = 100 · Φ(${a.toFixed(3)} + ${b.toFixed(3)} · ln(t))`
+        );
+      }
+      if (modelType === 'hill') {
+        return fitNM(
+          (t, [fm, k, n]) => t <= 0 ? 0 : fm * Math.pow(t, n) / (Math.pow(k, n) + Math.pow(t, n)),
+          [100, maxT * 0.5, 1.2],
+          ([fm, k, n]) => fm > 5 && fm <= 150 && k > 1e-4 && n > 0.1 && n < 15,
+          ([fm, k, n]) => `R(t) = ${fm.toFixed(1)} · t^${n.toFixed(3)} / (${k.toFixed(2)}^${n.toFixed(3)} + t^${n.toFixed(3)})`
+        );
+      }
+
+      // --- CATEGORY G: POWER-DECAY (39) ---
+      if (modelType === 'makoid_banakar') {
+        return fitNM(
+          (t, [k, n, c]) => t <= 0 ? 0 : Math.min(100, k * Math.pow(t, n) * Math.exp(-c * t)),
+          [maxR / Math.pow(maxT, 0.7), 0.7, 0.001],
+          ([k, n, c]) => k > 0 && n > 0.05 && n < 5 && c >= -0.5 && c < 5,
+          ([k, n, c]) => `R(t) = ${k.toFixed(4)} · t^${n.toFixed(3)} · exp(-${c.toFixed(5)} · t)`
+        );
+      }
+
+      // Fallback to First-Order
+      return fitReleaseModel(tArr, rArr, 'first_order');
+    }
+
+    function autoSelectBestReleaseModel() {
+      const ivtTimeUnit = document.getElementById('invitro-time-unit').value;
+      const ivtRelUnit = document.getElementById('invitro-rel-unit').value;
+      const totalDoseInput = parseFloat(document.getElementById('total-dose').value) || 0;
+      const totalDoseUnit = document.getElementById('total-dose-unit').value;
+      const totalDoseUg = totalDoseUnit === 'mg' ? totalDoseInput * 1000 : totalDoseInput;
+
+      const pts = state.inVitroRows.map(row => {
+        const stats = computeRowStats(row.reps);
+        const tH = timeToHours(row.t, ivtTimeUnit);
+        let meanPct = stats.mean;
+        if (ivtRelUnit === 'frac') meanPct *= 100;
+        else if (ivtRelUnit === 'mg') meanPct = totalDoseUg > 0 ? (stats.mean / (totalDoseUg / 1000)) * 100 : 0;
+        else if (ivtRelUnit === 'ug') meanPct = totalDoseUg > 0 ? (stats.mean / totalDoseUg) * 100 : 0;
+        return { t: tH, mean: meanPct };
+      }).sort((a, b) => a.t - b.t);
+
+      const tArr = pts.map(p => p.t);
+      const rArr = pts.map(p => p.mean);
+
+      let bestModel = 'first_order';
+      let bestR2 = -1;
+      for (const m of ALL_RELEASE_MODELS) {
+        if (m === 'linear_interp') continue; // Skip trivial 1.0 interpolation
+        try {
+          const fit = fitReleaseModel(tArr, rArr, m);
+          if (isFinite(fit.r2) && fit.r2 > bestR2) {
+            bestR2 = fit.r2;
+            bestModel = m;
+          }
+        } catch (_) {}
+      }
+      document.getElementById('release-model').value = bestModel;
+      runSimulation(false);
+      const label = document.getElementById('release-model').selectedOptions[0]?.textContent || bestModel;
+      showToast(`Best parametric fit: ${label} (R² = ${bestR2.toFixed(4)})`, 'success');
+    }
+
+    function findTimeForRelease(predictFn, target, maxT) {
+      let lo = 0, hi = Math.max(maxT, 100);
+      if (predictFn(hi) < target) return NaN;
+      for (let i = 0; i < 40; i++) {
+        const mid = (lo + hi) / 2;
+        if (predictFn(mid) < target) lo = mid;
+        else hi = mid;
+      }
+      return (lo + hi) / 2;
+    }
+
+    function fitIVModel(tArr, civArr, modelType) {
+      // Estimate initial A and alpha from log-linear regression
+      const valid = tArr.map((t, i) => ({ t, y: civArr[i] })).filter(p => p.y > 0);
+      let initA = Math.max(...civArr, 1e-4);
+      let initAlpha = 0.1;
+      if (valid.length >= 2) {
+        const n = valid.length;
+        const meanT = valid.reduce((s, p) => s + p.t, 0) / n;
+        const meanLnY = valid.reduce((s, p) => s + Math.log(p.y), 0) / n;
+        const num = valid.reduce((s, p) => s + (p.t - meanT) * (Math.log(p.y) - meanLnY), 0);
+        const den = valid.reduce((s, p) => s + Math.pow(p.t - meanT, 2), 0);
+        if (den > 0) {
+          const slope = num / den;
+          initAlpha = Math.max(1e-4, -slope);
+          initA = Math.exp(meanLnY - slope * meanT);
+        }
+      }
+
+      if (modelType === 'mono') {
+        const obj = ([A, alpha]) => {
+          if (A <= 0 || alpha <= 1e-7 || alpha > 100) return 1e18;
+          let sse = 0;
+          for (let i = 0; i < tArr.length; i++) {
+            const p = A * Math.exp(-alpha * tArr[i]);
+            sse += Math.pow(civArr[i] - p, 2);
+          }
+          return sse;
+        };
+        // Multi-start for rock-solid convergence matching R nls()
+        const starts = [[initA, initAlpha], [0.01, 0.001], [initA * 1.5, initAlpha * 0.5]];
+        let best = { params: [initA, initAlpha], sse: Infinity };
+        for (const s of starts) {
+          const r = nelderMead(obj, s);
+          if (r.sse < best.sse) best = r;
+        }
+        const [A, alpha] = best.params;
+        const predict = (t) => A * Math.exp(-alpha * t);
+        return {
+          predict,
+          r2: computeR2(civArr, tArr.map(predict)),
+          eqText: `CIVunit(t) = ${A.toExponential(3)} · exp(-${alpha.toFixed(4)} · t)`,
+          params: { A, alpha },
+          tHalf: Math.log(2) / alpha
+        };
+      } else {
+        // Bi-exponential: A * exp(-alpha * t) + B * exp(-beta * t)
+        const obj = ([A, alpha, B, beta]) => {
+          if (A <= 0 || B <= 0 || alpha <= 1e-6 || beta <= 1e-7 || alpha > 100 || beta > 100) return 1e18;
+          let sse = 0;
+          for (let i = 0; i < tArr.length; i++) {
+            const p = A * Math.exp(-alpha * tArr[i]) + B * Math.exp(-beta * tArr[i]);
+            sse += Math.pow(civArr[i] - p, 2);
+          }
+          return sse;
+        };
+        const res = nelderMead(obj, [initA * 0.7, initAlpha * 2.5, initA * 0.3, initAlpha * 0.3], 2500);
+        let [A, alpha, B, beta] = res.params;
+        // Ensure alpha >= beta (beta is terminal elimination rate)
+        if (beta > alpha) { [A, B] = [B, A]; [alpha, beta] = [beta, alpha]; }
+        const predict = (t) => A * Math.exp(-alpha * t) + B * Math.exp(-beta * t);
+        return {
+          predict,
+          r2: computeR2(civArr, tArr.map(predict)),
+          eqText: `CIVunit(t) = ${A.toExponential(2)}·e^(-${alpha.toFixed(3)}t) + ${B.toExponential(2)}·e^(-${beta.toFixed(4)}t)`,
+          params: { A, alpha, B, beta },
+          tHalf: Math.log(2) / beta
+        };
+      }
+    }
+
+    /**
+     * Exact Discrete Linear Convolution matching R:
+     * convolve(x, rev(y), type = "open")[1:N]
+     */
+    function discreteConvolve(x, y) {
+      const N = x.length;
+      const out = new Array(N).fill(0);
+      for (let k = 0; k < N; k++) {
+        let sum = 0;
+        for (let j = 0; j <= k; j++) {
+          sum += x[j] * y[k - j];
+        }
+        out[k] = sum;
+      }
+      return out;
+    }
+
+    function trapezoidalAUC(tArr, cArr) {
+      let auc = 0;
+      for (let i = 1; i < tArr.length; i++) {
+        auc += 0.5 * (cArr[i - 1] + cArr[i]) * (tArr[i] - tArr[i - 1]);
+      }
+      return auc;
+    }
+
+    /*************************************************************************
+     * 9. MAIN SIMULATION RUNNER
+     *************************************************************************/
+    function runSimulation(switchToOutput = false) {
+      try {
+        const drugName = document.getElementById('drug-name').value.trim() || 'Drug';
+        const formName = document.getElementById('formulation-name').value.trim() || 'Formulation';
+        const totalDoseInput = parseFloat(document.getElementById('total-dose').value) || 0;
+        const totalDoseUnit = document.getElementById('total-dose-unit').value;
+        const totalDoseUg = totalDoseUnit === 'mg' ? totalDoseInput * 1000 : totalDoseInput;
+
+        const startTime = parseFloat(document.getElementById('sim-start').value) || 0;
+        const endTime = parseFloat(document.getElementById('sim-end').value) || 240;
+        const stepTime = Math.max(0.05, parseFloat(document.getElementById('sim-step').value) || 1);
+
+        if (endTime <= startTime) {
+          showToast('End Time must be greater than Start Time.', 'error');
+          return;
+        }
+        const numSteps = Math.floor((endTime - startTime) / stepTime) + 1;
+        if (numSteps > 5000) {
+          showToast('Too many time steps (>5000). Please increase Step Size dt.', 'warning');
+          return;
+        }
+
+        // 1. Prepare In Vitro Data (convert to hours & % cumulative)
+        const ivtTimeUnit = document.getElementById('invitro-time-unit').value;
+        const ivtRelUnit = document.getElementById('invitro-rel-unit').value;
+        const ivtPoints = state.inVitroRows.map(row => {
+          const stats = computeRowStats(row.reps);
+          const tH = timeToHours(row.t, ivtTimeUnit);
+          let meanPct = stats.mean;
+          let sdPct = stats.sd;
+          if (ivtRelUnit === 'frac') { meanPct *= 100; sdPct *= 100; }
+          else if (ivtRelUnit === 'mg') {
+            const denom = totalDoseUg / 1000;
+            meanPct = denom > 0 ? (stats.mean / denom) * 100 : 0;
+            sdPct = denom > 0 ? (stats.sd / denom) * 100 : 0;
+          } else if (ivtRelUnit === 'ug') {
+            meanPct = totalDoseUg > 0 ? (stats.mean / totalDoseUg) * 100 : 0;
+            sdPct = totalDoseUg > 0 ? (stats.sd / totalDoseUg) * 100 : 0;
+          }
+          return { t: tH, mean: meanPct, sd: sdPct };
+        }).sort((a, b) => a.t - b.t);
+
+        const relModelType = document.getElementById('release-model').value;
+        const relFit = fitReleaseModel(ivtPoints.map(p => p.t), ivtPoints.map(p => p.mean), relModelType);
+
+        // 2. Prepare In Vivo IV Data (convert to hours & CIVunit in (ng/mL)/ug)
+        const ivTimeUnit = document.getElementById('iv-time-unit').value;
+        const ivConcUnit = document.getElementById('iv-conc-unit').value;
+        const ivDoseUg = getIVDoseUg();
+        const ivPoints = state.inVivoRows.map(row => ({
+          t: timeToHours(row.t, ivTimeUnit),
+          civUnit: concToNgMl(row.c, ivConcUnit) / ivDoseUg
+        })).sort((a, b) => a.t - b.t);
+
+        const ivModelType = document.getElementById('iv-model').value;
+        const ivFit = fitIVModel(ivPoints.map(p => p.t), ivPoints.map(p => p.civUnit), ivModelType);
+
+        // 3. Build Time Grid & Run Convolution
+        const timeGrid = [];
+        for (let i = 0; i < numSteps; i++) {
+          timeGrid.push(+(startTime + i * stepTime).toFixed(6));
+        }
+
+        const R_pred = timeGrid.map(t => Math.max(0, relFit.predict(t)));
+        const Rdelta = R_pred.map((r, i) => i === 0 ? 0 : Math.max(0, r - R_pred[i - 1]));
+        const DosedeltaCR = Rdelta.map(rd => totalDoseUg * rd / 100);
+        const DoseIV = timeGrid.map((_, i) => i === 0 ? totalDoseUg : 0);
+        const CIVunit_pred = timeGrid.map(t => ivFit.predict(t));
+
+        const CIV_pred = discreteConvolve(DoseIV, CIVunit_pred);
+        const CCR_pred = discreteConvolve(DosedeltaCR, CIVunit_pred);
+
+        // 4. Compute PK Parameters
+        let crCmax = -Infinity, crTmax = 0;
+        CCR_pred.forEach((c, i) => {
+          if (c > crCmax) { crCmax = c; crTmax = timeGrid[i]; }
+        });
+        const ivCmax = Math.max(...CIV_pred);
+        const cmaxReductionPct = ivCmax > 0 ? ((ivCmax - crCmax) / ivCmax) * 100 : 0;
+        const crAUC0t = trapezoidalAUC(timeGrid, CCR_pred);
+        const kel = ivModelType === 'bi' ? ivFit.params.beta : ivFit.params.alpha;
+        const crAUC0inf = crAUC0t + (kel > 0 ? CCR_pred[CCR_pred.length - 1] / kel : 0);
+        const massBalanceUg = DosedeltaCR.reduce((a, b) => a + b, 0);
+        const massBalancePct = totalDoseUg > 0 ? (massBalanceUg / totalDoseUg) * 100 : 0;
+
+        // 5. Optional Level A Validation (if observed CR data provided)
+        let validation = null;
+        if (state.obsCRRows.length >= 2) {
+          const obsSorted = [...state.obsCRRows].sort((a, b) => a.t - b.t);
+          const obsT = obsSorted.map(p => p.t);
+          const obsC = obsSorted.map(p => p.c);
+          // Interpolate CCR_pred at observed time points
+          const predAtObs = obsT.map(t => {
+            if (t <= timeGrid[0]) return CCR_pred[0];
+            if (t >= timeGrid[timeGrid.length - 1]) return CCR_pred[CCR_pred.length - 1];
+            const idx = Math.floor((t - startTime) / stepTime);
+            const t0 = timeGrid[idx], t1 = timeGrid[idx + 1];
+            const frac = (t - t0) / (t1 - t0);
+            return CCR_pred[idx] + frac * (CCR_pred[idx + 1] - CCR_pred[idx]);
+          });
+          const obsCmax = Math.max(...obsC);
+          const predCmaxAtObs = Math.max(...predAtObs);
+          const obsAUC = trapezoidalAUC(obsT, obsC);
+          const predAUC = trapezoidalAUC(obsT, predAtObs);
+          const peCmax = obsCmax > 0 ? ((predCmaxAtObs - obsCmax) / obsCmax) * 100 : 0;
+          const peAUC = obsAUC > 0 ? ((predAUC - obsAUC) / obsAUC) * 100 : 0;
+
+          // Linear regression (Predicted vs Observed)
+          const n = obsC.length;
+          const meanX = obsC.reduce((a, b) => a + b, 0) / n;
+          const meanY = predAtObs.reduce((a, b) => a + b, 0) / n;
+          const num = obsC.reduce((s, x, i) => s + (x - meanX) * (predAtObs[i] - meanY), 0);
+          const den = obsC.reduce((s, x) => s + Math.pow(x - meanX, 2), 0);
+          const slope = den > 0 ? num / den : 1;
+          const intercept = meanY - slope * meanX;
+          const regPred = obsC.map(x => slope * x + intercept);
+          const r2 = computeR2(predAtObs, regPred);
+
+          validation = { obsT, obsC, predAtObs, obsCmax, predCmaxAtObs, obsAUC, predAUC, peCmax, peAUC, slope, intercept, r2 };
+        }
+
+        // 6. Level A IVIVC Correlation via Wagner-Nelson Deconvolution (% Absorbed In Vivo vs % Released In Vitro)
+        const computeWagnerNelsonIVIVC = (tVec, cVec, isObserved) => {
+          const cumAUC = [0];
+          for (let i = 1; i < tVec.length; i++) {
+            cumAUC.push(cumAUC[i - 1] + 0.5 * (cVec[i - 1] + cVec[i]) * (tVec[i] - tVec[i - 1]));
+          }
+          const aucInf = cumAUC[cumAUC.length - 1] + (kel > 0 ? cVec[cVec.length - 1] / kel : 0);
+          const denom = kel * aucInf;
+          const rAtT = tVec.map(t => Math.max(0, relFit.predict(t)));
+          const maxScale = isObserved ? 100 : Math.max(1e-6, rAtT[rAtT.length - 1]);
+          const fAbs = tVec.map((t, i) => {
+            if (denom <= 0) return 0;
+            const rawPct = 100 * (cVec[i] + kel * cumAUC[i]) / denom;
+            return isObserved ? Math.min(120, Math.max(0, rawPct)) : Math.max(0, (rawPct / 100) * maxScale);
+          });
+          // Linear regression: fAbs = slope * rAtT + intercept
+          const n = rAtT.length;
+          const meanX = rAtT.reduce((a, b) => a + b, 0) / n;
+          const meanY = fAbs.reduce((a, b) => a + b, 0) / n;
+          const num = rAtT.reduce((s, x, i) => s + (x - meanX) * (fAbs[i] - meanY), 0);
+          const den = rAtT.reduce((s, x) => s + Math.pow(x - meanX, 2), 0);
+          const slope = den > 0 ? num / den : 1;
+          const intercept = meanY - slope * meanX;
+          const regY = rAtT.map(x => slope * x + intercept);
+          const r2 = computeR2(fAbs, regY);
+          return { isObserved, tVec, inVitroPct: rAtT, inVivoAbsPct: fAbs, slope, intercept, r2 };
+        };
+
+        const ivivcCorrelation = validation
+          ? computeWagnerNelsonIVIVC(validation.obsT, validation.obsC, true)
+          : computeWagnerNelsonIVIVC(timeGrid, CCR_pred, false);
+
+        // Save Results
+        state.lastResults = {
+          drugName, formName, totalDoseInput, totalDoseUnit, totalDoseUg,
+          startTime, endTime, stepTime, relModelType, ivModelType,
+          ivtPoints, relFit, ivPoints, ivFit,
+          timeGrid, R_pred, Rdelta, DosedeltaCR, DoseIV, CIVunit_pred, CIV_pred, CCR_pred,
+          pk: { crCmax, crTmax, ivCmax, cmaxReductionPct, crAUC0t, crAUC0inf, massBalanceUg, massBalancePct },
+          validation,
+          ivivcCorrelation
+        };
+
+        // Update default plot titles
+        document.getElementById('plot-title-input').value = `Predicted in vivo ${drugName} concentration for ${formName} (${totalDoseInput} ${totalDoseUnit})`;
+        document.getElementById('plot-subtitle-input').value = `Red = ${formName} | Blue = Equivalent IV Bolus`;
+
+        renderKPIs();
+        renderAllCharts();
+        renderExpertOpinion();
+
+        if (switchToOutput) {
+          switchTab('graphs');
+          showToast('IVIVC convolution simulation completed!', 'success');
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('Simulation error: ' + err.message, 'error');
+      }
+    }
+
+    /*************************************************************************
+     * 10. RENDER KPI CARDS & PLOTLY CHARTS
+     *************************************************************************/
+    function renderKPIs() {
+      const r = state.lastResults;
+      const kpis = [
+        { label: 'CR Cmax', val: `${r.pk.crCmax.toFixed(2)}`, unit: 'ng/mL', accent: 'text-rose-600' },
+        { label: 'CR Tmax', val: `${r.pk.crTmax.toFixed(1)}`, unit: 'hours', accent: 'text-indigo-600' },
+        { label: 'CR AUC(0–t)', val: `${r.pk.crAUC0t.toFixed(1)}`, unit: 'ng·h/mL', accent: 'text-teal-600' },
+        { label: 'Cmax Reduction', val: `${r.pk.cmaxReductionPct.toFixed(1)}%`, unit: `vs IV (${r.pk.ivCmax.toFixed(1)})`, accent: 'text-emerald-600' },
+        { label: 'IV Half-Life (t½)', val: `${r.ivFit.tHalf.toFixed(2)}`, unit: 'hours', accent: 'text-blue-600' },
+        { label: 'Release / IV R²', val: `${r.relFit.r2.toFixed(4)}`, unit: `IV: ${r.ivFit.r2.toFixed(4)}`, accent: 'text-violet-600' }
+      ];
+      document.getElementById('kpi-grid').innerHTML = kpis.map(k => `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-3.5">
+          <div class="text-[11px] font-medium text-slate-500 uppercase tracking-wide">${k.label}</div>
+          <div class="text-xl font-bold mono mt-1 ${k.accent}">${k.val}</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">${k.unit}</div>
+        </div>
+      `).join('');
+    }
+
+    const PLOT_CONFIG = {
+      responsive: true,
+      displaylogo: false,
+      toImageButtonOptions: { format: 'png', scale: 4, width: 900, height: 550 }
+    };
+
+    function renderAllCharts() {
+      const r = state.lastResults;
+      if (!r) return;
+
+      // 1. In Vitro Release Chart
+      document.getElementById('fit-release-eq').textContent = `${r.relFit.eqText}  |  R² = ${r.relFit.r2.toFixed(4)}`;
+      const fineT = Array.from({ length: 120 }, (_, i) => r.startTime + (i / 119) * Math.max(r.endTime - r.startTime, Math.max(...r.ivtPoints.map(p => p.t))));
+      const traceObsRel = {
+        x: r.ivtPoints.map(p => p.t),
+        y: r.ivtPoints.map(p => p.mean),
+        error_y: state.replicates > 1 ? { type: 'data', array: r.ivtPoints.map(p => p.sd), visible: true, color: '#4f46e5' } : undefined,
+        mode: 'markers',
+        name: 'Observed Mean',
+        marker: { color: '#4f46e5', size: 8 }
+      };
+      const traceFitRel = {
+        x: fineT,
+        y: fineT.map(t => r.relFit.predict(t)),
+        mode: 'lines',
+        name: 'Fitted Model',
+        line: { color: '#e11d48', width: 2.5 }
+      };
+      Plotly.newPlot('plot-release', [traceObsRel, traceFitRel], {
+        margin: { t: 15, r: 20, b: 45, l: 55 },
+        xaxis: { title: 'Time (hours)', gridcolor: '#f1f5f9' },
+        yaxis: { title: 'Cumulative Release (%)', range: [0, Math.max(105, ...r.ivtPoints.map(p => (p.mean + p.sd) * 1.05))], gridcolor: '#f1f5f9' },
+        legend: { orientation: 'h', y: 1.12 },
+        font: { family: 'Inter, sans-serif', size: 11 }
+      }, PLOT_CONFIG);
+
+      // 2. In Vivo IV UIR Chart
+      document.getElementById('fit-iv-eq').textContent = `${r.ivFit.eqText}  |  R² = ${r.ivFit.r2.toFixed(4)}`;
+      const maxIvT = Math.max(...r.ivPoints.map(p => p.t)) * 1.1;
+      const fineIvT = Array.from({ length: 100 }, (_, i) => (i / 99) * maxIvT);
+      Plotly.newPlot('plot-iv', [
+        {
+          x: r.ivPoints.map(p => p.t),
+          y: r.ivPoints.map(p => p.civUnit),
+          mode: 'markers',
+          name: 'Observed CIVunit',
+          marker: { color: '#e11d48', size: 8 }
+        },
+        {
+          x: fineIvT,
+          y: fineIvT.map(t => r.ivFit.predict(t)),
+          mode: 'lines',
+          name: 'Fitted UIR',
+          line: { color: '#2563eb', width: 2.5 }
+        }
+      ], {
+        margin: { t: 15, r: 20, b: 45, l: 65 },
+        xaxis: { title: 'Time (hours)', gridcolor: '#f1f5f9' },
+        yaxis: { title: 'Normalized Conc ((ng/mL)/µg)', type: state.ivLogScale ? 'log' : 'linear', gridcolor: '#f1f5f9' },
+        legend: { orientation: 'h', y: 1.12 },
+        font: { family: 'Inter, sans-serif', size: 11 }
+      }, PLOT_CONFIG);
+
+      // 3. Convolution Output Chart
+      renderConvolutionChart();
+
+      // 4. Dedicated In Vitro–In Vivo Correlation (IVIVC) Plot
+      const ivc = r.ivivcCorrelation;
+      if (ivc) {
+        const modeLabel = ivc.isObserved ? 'Observed CR (Wagner-Nelson)' : 'Predicted CR (Wagner-Nelson)';
+        document.getElementById('ivivc-chart-title').textContent = `4. In Vitro–In Vivo Correlation (Level A IVIVC — ${modeLabel})`;
+        const sign = ivc.intercept >= 0 ? '+' : '-';
+        document.getElementById('ivivc-chart-eq').textContent = `y = ${ivc.slope.toFixed(3)}x ${sign} ${Math.abs(ivc.intercept).toFixed(2)}  |  R² = ${ivc.r2.toFixed(4)}`;
+        const maxAxis = Math.max(100, ...ivc.inVitroPct, ...ivc.inVivoAbsPct) * 1.05;
+        const regX = [0, Math.max(...ivc.inVitroPct)];
+        const regY = regX.map(x => ivc.slope * x + ivc.intercept);
+        Plotly.newPlot('plot-ivivc', [
+          {
+            x: ivc.inVitroPct,
+            y: ivc.inVivoAbsPct,
+            mode: 'markers',
+            name: 'Time-Matched Points',
+            text: ivc.tVec.map(t => `Time: ${t.toFixed(1)} h`),
+            hovertemplate: '%{text}<br>In Vitro: %{x:.2f}%<br>In Vivo Abs: %{y:.2f}%<extra></extra>',
+            marker: { color: '#4f46e5', size: 8, line: { color: '#ffffff', width: 1 } }
+          },
+          {
+            x: regX,
+            y: regY,
+            mode: 'lines',
+            name: `Linear Fit (R²=${ivc.r2.toFixed(3)})`,
+            line: { color: '#e11d48', width: 2.5 }
+          },
+          {
+            x: [0, maxAxis],
+            y: [0, maxAxis],
+            mode: 'lines',
+            name: '1:1 Unity (y = x)',
+            line: { color: '#94a3b8', dash: 'dash', width: 1.5 }
+          }
+        ], {
+          margin: { t: 15, r: 20, b: 45, l: 55 },
+          xaxis: { title: 'In Vitro Drug Released (%)', range: [0, maxAxis], gridcolor: '#f1f5f9' },
+          yaxis: { title: 'In Vivo Drug Absorbed (%)', range: [0, maxAxis], gridcolor: '#f1f5f9' },
+          legend: { orientation: 'h', y: 1.14 },
+          font: { family: 'Inter, sans-serif', size: 11 }
+        }, PLOT_CONFIG);
+      }
+
+      // 5. Secondary Chart: Level A Validation OR Release Input Rate
+      if (r.validation) {
+        document.getElementById('chart4-title').textContent = '5. FDA Level A Validation (Observed vs Predicted CR Conc)';
+        document.getElementById('chart4-subtitle').textContent = `R² = ${r.validation.r2.toFixed(4)} | %PE(Cmax) = ${r.validation.peCmax.toFixed(2)}% | %PE(AUC) = ${r.validation.peAUC.toFixed(2)}%`;
+        const maxVal = Math.max(...r.validation.obsC, ...r.validation.predAtObs) * 1.1;
+        Plotly.newPlot('plot-secondary', [
+          {
+            x: r.validation.obsC,
+            y: r.validation.predAtObs,
+            mode: 'markers',
+            name: 'Observed vs Predicted',
+            marker: { color: '#4f46e5', size: 9 }
+          },
+          {
+            x: [0, maxVal],
+            y: [0, maxVal],
+            mode: 'lines',
+            name: 'Line of Unity (y = x)',
+            line: { color: '#94a3b8', dash: 'dash', width: 1.5 }
+          }
+        ], {
+          margin: { t: 15, r: 20, b: 45, l: 60 },
+          xaxis: { title: 'Observed CR Concentration (ng/mL)', gridcolor: '#f1f5f9' },
+          yaxis: { title: 'Predicted CR Concentration (ng/mL)', gridcolor: '#f1f5f9' },
+          legend: { orientation: 'h', y: 1.12 },
+          font: { family: 'Inter, sans-serif', size: 11 }
+        }, PLOT_CONFIG);
+      } else {
+        document.getElementById('chart4-title').textContent = '5. Release Input Rate & Cumulative Dose Delivered';
+        document.getElementById('chart4-subtitle').textContent = `Mass Balance: ${r.pk.massBalanceUg.toFixed(1)} µg of ${r.totalDoseUg.toFixed(1)} µg (${r.pk.massBalancePct.toFixed(1)}%) delivered over ${r.endTime} h.`;
+        const cumDose = [];
+        r.DosedeltaCR.reduce((acc, v, i) => (cumDose[i] = acc + v), 0);
+        Plotly.newPlot('plot-secondary', [
+          {
+            x: r.timeGrid,
+            y: r.DosedeltaCR,
+            type: 'bar',
+            name: 'Incremental Dose Input (µg/step)',
+            marker: { color: 'rgba(13, 148, 136, 0.55)' }
+          },
+          {
+            x: r.timeGrid,
+            y: cumDose,
+            type: 'scatter',
+            mode: 'lines',
+            yaxis: 'y2',
+            name: 'Cumulative Dose Delivered (µg)',
+            line: { color: '#4f46e5', width: 2.5 }
+          }
+        ], {
+          margin: { t: 15, r: 65, b: 45, l: 60 },
+          xaxis: { title: 'Time (hours)', gridcolor: '#f1f5f9' },
+          yaxis: { title: 'Dose Increment (µg)', gridcolor: '#f1f5f9' },
+          yaxis2: { title: 'Cumulative Dose (µg)', overlaying: 'y', side: 'right', showgrid: false },
+          legend: { orientation: 'h', y: 1.12 },
+          font: { family: 'Inter, sans-serif', size: 11 }
+        }, PLOT_CONFIG);
+      }
+    }
+
+    function renderConvolutionChart() {
+      const r = state.lastResults;
+      if (!r) return;
+      const titleText = document.getElementById('plot-title-input').value;
+      const subtitleText = document.getElementById('plot-subtitle-input').value;
+
+      const traces = [
+        {
+          x: r.timeGrid,
+          y: r.CCR_pred,
+          mode: 'lines',
+          name: `${r.formName} (CR)`,
+          line: { color: '#dc2626', width: 3 }
+        }
+      ];
+      if (state.showIVCurve) {
+        traces.push({
+          x: r.timeGrid,
+          y: r.CIV_pred,
+          mode: 'lines',
+          name: 'Equivalent IV Bolus',
+          line: { color: '#2563eb', width: 2.5 }
+        });
+      }
+      if (r.validation) {
+        traces.push({
+          x: r.validation.obsT,
+          y: r.validation.obsC,
+          mode: 'markers',
+          name: 'Observed CR Data',
+          marker: { color: '#0f172a', size: 8, symbol: 'diamond' }
+        });
+      }
+
+      Plotly.newPlot('plot-convolution', traces, {
+        title: {
+          text: `<b>${titleText}</b><br><span style="font-size:11px;color:#64748b">${subtitleText}</span>`,
+          font: { size: 13, color: '#0f172a' }
+        },
+        margin: { t: 55, r: 25, b: 50, l: 65 },
+        xaxis: { title: 'Time after dose (hours)', showline: true, linewidth: 1, linecolor: '#334155', gridcolor: '#f1f5f9' },
+        yaxis: { title: `${r.drugName} Concentration (ng/mL)`, type: state.convLogScale ? 'log' : 'linear', showline: true, linewidth: 1, linecolor: '#334155', gridcolor: '#f1f5f9' },
+        legend: { orientation: 'h', y: -0.18, x: 0.5, xanchor: 'center' },
+        font: { family: 'Inter, sans-serif', size: 12 }
+      }, PLOT_CONFIG);
+    }
+
+    function updateConvolutionPlotTitles() { renderConvolutionChart(); }
+
+    function toggleIVLogScale() {
+      state.ivLogScale = !state.ivLogScale;
+      document.getElementById('btn-iv-log').textContent = state.ivLogScale ? 'Linear Y' : 'Semi-Log Y';
+      renderAllCharts();
+    }
+
+    function toggleConvLogScale() {
+      state.convLogScale = !state.convLogScale;
+      document.getElementById('btn-conv-log').textContent = state.convLogScale ? 'Linear Y' : 'Semi-Log Y';
+      renderConvolutionChart();
+    }
+
+    function toggleIVCurve() {
+      state.showIVCurve = !state.showIVCurve;
+      document.getElementById('btn-toggle-iv-curve').textContent = state.showIVCurve ? 'Hide IV Bolus' : 'Show IV Bolus';
+      renderConvolutionChart();
+    }
+
+    function downloadPlotPNG(divId, filename) {
+      Plotly.downloadImage(divId, { format: 'png', scale: 4, width: 960, height: 600, filename });
+    }
+
+    /*************************************************************************
+     * 11. DATA EXPORT (CSV & JSON)
+     *************************************************************************/
+    function triggerDownload(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function exportConvolutionCSV() {
+      const r = state.lastResults;
+      if (!r) return;
+      const header = 'Time,R_pred,Rdelta,DosedeltaCR,DoseIV,CIVunit_pred,CIV_pred,CCR_pred\n';
+      const rows = r.timeGrid.map((t, i) => [
+        t, r.R_pred[i].toFixed(6), r.Rdelta[i].toFixed(6), r.DosedeltaCR[i].toFixed(6),
+        r.DoseIV[i].toFixed(4), r.CIVunit_pred[i].toExponential(6), r.CIV_pred[i].toFixed(6), r.CCR_pred[i].toFixed(6)
+      ].join(',')).join('\n');
+      triggerDownload(header + rows, 'Convolution_Data.csv', 'text/csv;charset=utf-8;');
+      showToast('Downloaded Convolution_Data.csv', 'success');
+    }
+
+    function exportSummaryCSV() {
+      const r = state.lastResults;
+      if (!r) return;
+      const lines = [
+        ['Metric', 'Value', 'Unit'],
+        ['Drug', r.drugName, ''],
+        ['Formulation', r.formName, ''],
+        ['Total Dose', r.totalDoseUg, 'ug'],
+        ['Release Model', r.relModelType, ''],
+        ['Release R2', r.relFit.r2.toFixed(5), ''],
+        ['Release t50', isNaN(r.relFit.t50) ? 'N/A' : r.relFit.t50.toFixed(2), 'h'],
+        ['Release t90', isNaN(r.relFit.t90) ? 'N/A' : r.relFit.t90.toFixed(2), 'h'],
+        ['IV UIR Model', r.ivModelType, ''],
+        ['IV UIR R2', r.ivFit.r2.toFixed(5), ''],
+        ['IV Elimination t1/2', r.ivFit.tHalf.toFixed(3), 'h'],
+        ['Predicted CR Cmax', r.pk.crCmax.toFixed(4), 'ng/mL'],
+        ['Predicted CR Tmax', r.pk.crTmax.toFixed(2), 'h'],
+        ['Predicted CR AUC(0-t)', r.pk.crAUC0t.toFixed(3), 'ng*h/mL'],
+        ['Predicted CR AUC(0-inf)', r.pk.crAUC0inf.toFixed(3), 'ng*h/mL'],
+        ['Equivalent IV Cmax', r.pk.ivCmax.toFixed(4), 'ng/mL'],
+        ['Cmax Reduction', r.pk.cmaxReductionPct.toFixed(2), '%'],
+        ['Mass Balance Delivered', r.pk.massBalancePct.toFixed(2), '%']
+      ];
+      triggerDownload(lines.map(l => l.join(',')).join('\n'), 'IVIVC_Summary_Metrics.csv', 'text/csv;charset=utf-8;');
+      showToast('Downloaded IVIVC_Summary_Metrics.csv', 'success');
+    }
+
+    function exportSummaryJSON() {
+      const r = state.lastResults;
+      if (!r) return;
+      const payload = {
+        drug: r.drugName,
+        formulation: r.formName,
+        totalDoseUg: r.totalDoseUg,
+        simulationGrid: { start: r.startTime, end: r.endTime, step: r.stepTime },
+        releaseFit: { model: r.relModelType, equation: r.relFit.eqText, r2: r.relFit.r2, t50: r.relFit.t50, t90: r.relFit.t90 },
+        ivFit: { model: r.ivModelType, equation: r.ivFit.eqText, r2: r.ivFit.r2, tHalf: r.ivFit.tHalf },
+        pkParameters: r.pk,
+        levelAValidation: r.validation
+      };
+      triggerDownload(JSON.stringify(payload, null, 2), 'IVIVC_Summary_Metrics.json', 'application/json');
+      showToast('Downloaded IVIVC_Summary_Metrics.json', 'success');
+    }
+
+    /*************************************************************************
+     * 12. EXPERT IVIVC OPINION & MANUSCRIPT GENERATOR
+     *************************************************************************/
+    function renderExpertOpinion() {
+      const r = state.lastResults;
+      if (!r) return;
+
+      // Smart numerical warning if dt > t1/2
+      const warnBox = document.getElementById('expert-warning-box');
+      if (r.stepTime > r.ivFit.tHalf) {
+        warnBox.classList.remove('hidden');
+        document.getElementById('expert-warning-text').innerHTML = `
+          <strong>Numerical Step-Size Advisory:</strong> Your current convolution step size (<span class="mono font-semibold">dt = ${r.stepTime} h</span>) is larger than the estimated IV elimination half-life (<span class="mono font-semibold">t½ = ${r.ivFit.tHalf.toFixed(2)} h</span>). While a coarse step size (e.g., 24 h) replicates standard discrete R scripts, using a finer step size (e.g., <span class="mono font-semibold">dt = 1 h</span> in Tab 1) is recommended for publication-grade numerical integration accuracy.
+        `;
+      } else {
+        warnBox.classList.add('hidden');
+      }
+
+      // 1. Release Kinetics
+      const relQuality = r.relFit.r2 >= 0.98 ? 'excellent' : r.relFit.r2 >= 0.95 ? 'good' : 'moderate';
+      const t50Str = isNaN(r.relFit.t50) ? 'not reached' : `${r.relFit.t50.toFixed(1)} h`;
+      const t90Str = isNaN(r.relFit.t90) ? 'not reached' : `${r.relFit.t90.toFixed(1)} h`;
+      document.getElementById('expert-kinetics').innerHTML = `
+        <p>The in vitro release profile of <strong>${r.drugName}</strong> from <strong>${r.formName}</strong> showed an <strong>${relQuality}</strong> fit to the selected model (<span class="mono">R² = ${r.relFit.r2.toFixed(4)}</span>).</p>
+        <p>Predicted time to 50% release (<strong>t₅₀%</strong>) is <strong>${t50Str}</strong>, and time to 90% release (<strong>t₉₀%</strong>) is <strong>${t90Str}</strong>.</p>
+        <p><strong>Mass Balance Check:</strong> Over the ${r.endTime} h simulation window, <strong>${r.pk.massBalanceUg.toFixed(1)} µg</strong> (${r.pk.massBalancePct.toFixed(1)}% of the ${r.totalDoseInput} ${r.totalDoseUnit} loaded dose) was released into the convolution input function.</p>
+      `;
+
+      // 2. PK & Sustained-Release Evaluation
+      document.getElementById('expert-pk').innerHTML = `
+        <p>Convolution with the dose-normalized IV unit impulse response (<span class="mono">R² = ${r.ivFit.r2.toFixed(4)}</span>, <span class="mono">t½ = ${r.ivFit.tHalf.toFixed(2)} h</span>) predicts a controlled-release <strong>Cmax of ${r.pk.crCmax.toFixed(2)} ng/mL</strong> occurring at <strong>Tmax = ${r.pk.crTmax.toFixed(1)} h</strong>.</p>
+        <p>Compared to an equivalent IV bolus dose (predicted Cmax = ${r.pk.ivCmax.toFixed(2)} ng/mL), the sustained-release formulation achieves a <strong>${r.pk.cmaxReductionPct.toFixed(1)}% reduction in peak plasma concentration</strong>, substantially mitigating burst-related toxicity risk.</p>
+        <p>Predicted systemic exposure is <strong>AUC(0–${r.endTime} h) = ${r.pk.crAUC0t.toFixed(1)} ng·h/mL</strong> (extrapolated AUC(0–∞) = ${r.pk.crAUC0inf.toFixed(1)} ng·h/mL).</p>
+      `;
+
+      // 3. Regulatory Perspective (FDA 1997)
+      let regHtml = `
+        <p>Per the <strong>FDA 1997 Guidance for Industry (Extended Release Oral Dosage Forms: IVIVC)</strong>, convolution-based modeling provides a mechanistic <em>in silico</em> prediction of <em>in vivo</em> plasma profiles directly from <em>in vitro</em> dissolution data.</p>
+      `;
+      if (r.validation) {
+        const passCmax = Math.abs(r.validation.peCmax) <= 15;
+        const passAUC = Math.abs(r.validation.peAUC) <= 15;
+        const status = (passCmax && passAUC) ? '<span class="text-emerald-700 font-semibold">Meets FDA ≤15% individual PE criterion</span>' : '<span class="text-amber-700 font-semibold">Exceeds FDA 15% PE threshold — consider time-scaling or bi-exponential UIR</span>';
+        regHtml += `
+          <p><strong>Internal Validation Results:</strong> %PE(Cmax) = <span class="mono font-semibold">${r.validation.peCmax.toFixed(2)}%</span>, %PE(AUC) = <span class="mono font-semibold">${r.validation.peAUC.toFixed(2)}%</span>, Level A R² = <span class="mono font-semibold">${r.validation.r2.toFixed(4)}</span>.</p>
+          <p>Assessment: ${status}.</p>
+        `;
+      } else {
+        regHtml += `
+          <p>To establish a formal <strong>Level A IVIVC</strong> for regulatory submission, internal validation against observed <em>in vivo</em> CR plasma data is required, targeting a mean absolute prediction error (<strong>%PE</strong>) of <strong>≤10%</strong> for both Cmax and AUC (and ≤15% for individual formulations). You can enter observed CR data in Tab 2 to compute %PE automatically.</p>
+        `;
+      }
+      document.getElementById('expert-regulatory').innerHTML = regHtml;
+
+      // 4. Ready-to-Use Manuscript Draft
+      document.getElementById('manuscript-draft').innerHTML = `
+        <p><strong>Methods — In Vitro–In Vivo Correlation (IVIVC) & Numerical Convolution:</strong> In vitro release profiles of ${r.drugName} from ${r.formName} (total dose: ${r.totalDoseInput} ${r.totalDoseUnit}) were fitted using nonlinear least-squares regression (${r.relFit.eqText}). Published intravenous (IV) pharmacokinetic data for ${r.drugName} were dose-normalized to derive the unit impulse response (UIR) and fitted to a ${r.ivModelType === 'mono' ? 'mono-exponential' : 'bi-exponential'} disposition model (${r.ivFit.eqText}). In vivo plasma concentration–time profiles were predicted via discrete linear numerical convolution of the incremental in vitro release input function with the fitted IV UIR over ${r.startTime}–${r.endTime} h (step size Δt = ${r.stepTime} h). Non-compartmental pharmacokinetic parameters (Cmax, Tmax, and AUC₀₋ₜ via the linear trapezoidal rule) were computed from the convolved profiles.</p>
+        <p><strong>Results — Predicted In Vivo Pharmacokinetics:</strong> The in vitro release data exhibited a strong correlation with the kinetic model (R² = ${r.relFit.r2.toFixed(4)}, t₅₀% = ${t50Str}), while the IV UIR model accurately captured systemic disposition (R² = ${r.ivFit.r2.toFixed(4)}, elimination t½ = ${r.ivFit.tHalf.toFixed(2)} h). Numerical convolution predicted a sustained plasma concentration profile for ${r.formName}, reaching a Cmax of ${r.pk.crCmax.toFixed(2)} ng/mL at Tmax = ${r.pk.crTmax.toFixed(1)} h, with an AUC₀₋${r.endTime}h of ${r.pk.crAUC0t.toFixed(1)} ng·h/mL. Relative to an equivalent IV bolus administration (predicted Cmax = ${r.pk.ivCmax.toFixed(2)} ng/mL), the controlled-release formulation achieved a ${r.pk.cmaxReductionPct.toFixed(1)}% attenuation in peak plasma concentration while delivering ${r.pk.massBalancePct.toFixed(1)}% of the total loaded dose over the simulated timeframe.</p>
+      `;
+    }
+
+    function copyManuscriptText() {
+      const text = document.getElementById('manuscript-draft').innerText;
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Manuscript draft copied to clipboard!', 'success');
+      } catch (e) {
+        showToast('Could not copy automatically. Please select and copy manually.', 'warning');
+      }
+      document.body.removeChild(ta);
+    }
+
+    /*************************************************************************
+     * 13. PRE-LOADED EXAMPLE & INITIALIZATION
+     *************************************************************************/
+    function loadCitalopramExample() {
+      document.getElementById('drug-name').value = 'Citalopram';
+      document.getElementById('formulation-name').value = 'Long-Acting Implant (LAI)';
+      document.getElementById('total-dose').value = '7.467';
+      document.getElementById('total-dose-unit').value = 'mg';
+      document.getElementById('release-model').value = 'first_order';
+      document.getElementById('sim-start').value = '0';
+      document.getElementById('sim-end').value = '240';
+      document.getElementById('sim-step').value = '24';
+
+      state.replicates = 1;
+      document.getElementById('invitro-replicates').value = '1';
+      document.getElementById('invitro-time-unit').value = 'h';
+      document.getElementById('invitro-rel-unit').value = 'pct';
+
+      const times = [0, 24, 48, 72, 96, 120, 144, 168, 192, 216, 240];
+      const rels = [0, 12.73, 22.24, 30.98, 41.33, 46.41, 52.61, 65.99, 72.39, 79.94, 87.71];
+      state.inVitroRows = times.map((t, i) => ({ t, reps: [rels[i]] }));
+      renderInVitroTable();
+
+      setInVivoMode('literature');
+      document.getElementById('iv-model').value = 'mono';
+      selectLiteratureDrug('Citalopram');
+
+      state.obsCRRows = [];
+      renderObsCRTable();
+
+      runSimulation(false);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadCitalopramExample();
+    });
+  </script>
+</body>
+</html>
